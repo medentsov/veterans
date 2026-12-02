@@ -9,7 +9,7 @@
 
 #define AppName "Ветераны"
 #define AppExe "Veterans.exe"
-#define AppVersion "0.1.0"
+#define AppVersion "0.1.3"
 
 [Setup]
 AppId={{7E3C1B5A-2F4D-4E8A-9C61-5B2A0D7F3E11}
