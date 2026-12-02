@@ -225,16 +225,22 @@ QString CardRenderer::toHtml(const PersonRecord &record,
     return html;
 }
 
-bool CardRenderer::render(QPrinter &printer,
-                          const PersonRecord &record,
-                          int cardNumber,
-                          const QDate &formedDate,
-                          const QString &organizationName,
-                          QString *error)
-{
-    if (error)
-        error->clear();
+namespace {
 
+/// Геометрия печатаемой области карточки, посчитанная один раз на документ.
+struct CardPageGeometry
+{
+    qreal deviceScale = 1.0;
+    qreal offsetXPx = 0.0;
+    qreal offsetYPx = 0.0;
+    qreal logicalContentWidthPx = 0.0;
+    qreal logicalContentHeightPx = 0.0;
+};
+
+bool prepareCardGeometry(QPrinter &printer,
+                         CardPageGeometry *geometry,
+                         QString *error)
+{
     const QPageLayout layout(
         QPageSize(QPageSize::A4), QPageLayout::Portrait,
         QMarginsF(20.0, 15.0, 15.0, 15.0),
@@ -294,20 +300,85 @@ bool CardRenderer::render(QPrinter &printer,
     // Масштаб логических 96 dpi -> пиксели устройства.
     const qreal deviceScale = pxPerMm / logicalPxPerMm;
 
-    // Область контента в логических px документа.
-    const qreal logicalContentWidthPx  = contentWidthPx  / deviceScale;
-    const qreal logicalContentHeightPx = contentHeightPx / deviceScale;
+    geometry->deviceScale = deviceScale;
+    geometry->offsetXPx = offsetXPx;
+    geometry->offsetYPx = offsetYPx;
+    geometry->logicalContentWidthPx = contentWidthPx / deviceScale;
+    geometry->logicalContentHeightPx = contentHeightPx / deviceScale;
+    return true;
+}
 
+/// Рисует одну карточку на текущей странице активного painter.
+///
+/// `newPage` — начать с новой страницы (для второй и последующих карточек).
+/// QTextDocument::print() не используется: он сам нумерует страницы в правом
+/// нижнем углу, а макет требует «нумерация не нужна», и он же добавляет
+/// вторые поля — контент уезжал на 40 мм вместо 20 мм от края. Поэтому
+/// страницы рисуются вручную в область печати, как в ListRenderer.
+bool drawCard(QPainter &painter,
+              QPrinter &printer,
+              const CardPageGeometry &geometry,
+              const PersonRecord &record,
+              int cardNumber,
+              const QDate &formedDate,
+              const QString &organizationName,
+              bool newPage,
+              QString *error)
+{
     QTextDocument document;
     document.setDocumentMargin(0);
-    document.setHtml(toHtml(record, cardNumber, formedDate, organizationName));
-    document.setTextWidth(logicalContentWidthPx);
-    document.setPageSize(QSizeF(logicalContentWidthPx, logicalContentHeightPx));
+    document.setHtml(CardRenderer::toHtml(record, cardNumber, formedDate,
+                                          organizationName));
+    document.setTextWidth(geometry.logicalContentWidthPx);
+    document.setPageSize(QSizeF(geometry.logicalContentWidthPx,
+                                geometry.logicalContentHeightPx));
 
-    // QTextDocument::print() не используется: он сам нумерует страницы в правом
-    // нижнем углу, а макет требует «нумерация не нужна», и он же добавляет
-    // вторые поля — контент уезжал на 40 мм вместо 20 мм от края. Поэтому
-    // страницы рисуются вручную в область печати, как в ListRenderer.
+    const int pageCount = qMax(1, document.pageCount());
+    for (int page = 0; page < pageCount; ++page) {
+        // newPage() работает только при активном QPainter — вызывать его
+        // между отдельными painter.begin/end нельзя: устройство вернёт false.
+        if (page > 0 || newPage) {
+            if (!printer.newPage()) {
+                if (error)
+                    *error = QStringLiteral(
+                        "Не удалось создать новую страницу для карточки.");
+                return false;
+            }
+        }
+
+        painter.save();
+        painter.scale(geometry.deviceScale, geometry.deviceScale);
+        painter.translate(
+            geometry.offsetXPx / geometry.deviceScale,
+            geometry.offsetYPx / geometry.deviceScale
+                - page * geometry.logicalContentHeightPx);
+        document.drawContents(
+            &painter,
+            QRectF(0.0, page * geometry.logicalContentHeightPx,
+                   geometry.logicalContentWidthPx,
+                   geometry.logicalContentHeightPx));
+        painter.restore();
+    }
+
+    return true;
+}
+
+} // namespace
+
+bool CardRenderer::render(QPrinter &printer,
+                          const PersonRecord &record,
+                          int cardNumber,
+                          const QDate &formedDate,
+                          const QString &organizationName,
+                          QString *error)
+{
+    if (error)
+        error->clear();
+
+    CardPageGeometry geometry;
+    if (!prepareCardGeometry(printer, &geometry, error))
+        return false;
+
     QPainter painter;
     if (!painter.begin(&printer)) {
         if (error)
@@ -315,22 +386,52 @@ bool CardRenderer::render(QPrinter &printer,
         return false;
     }
 
-    const int pageCount = qMax(1, document.pageCount());
-    for (int page = 0; page < pageCount; ++page) {
-        if (page > 0)
-            printer.newPage();
-        painter.save();
-        painter.scale(deviceScale, deviceScale);
-        painter.translate(offsetXPx / deviceScale,
-                          offsetYPx / deviceScale
-                              - page * logicalContentHeightPx);
-        document.drawContents(
-            &painter,
-            QRectF(0.0, page * logicalContentHeightPx,
-                   logicalContentWidthPx, logicalContentHeightPx));
-        painter.restore();
+    const bool ok = drawCard(painter, printer, geometry, record, cardNumber,
+                             formedDate, organizationName, false, error);
+    painter.end();
+    return ok;
+}
+
+bool CardRenderer::renderMany(QPrinter &printer,
+                              const QVector<PersonRecord> &records,
+                              const QDate &formedDate,
+                              const QString &organizationName,
+                              QString *error)
+{
+    if (error)
+        error->clear();
+
+    if (records.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("Нет записей для печати.");
+        return false;
+    }
+
+    CardPageGeometry geometry;
+    if (!prepareCardGeometry(printer, &geometry, error))
+        return false;
+
+    // Одна сессия QPainter на все карточки: QPrinter::newPage() требует
+    // активного painter, иначе возвращает false («Не удалось создать новую
+    // страницу для карточки» после первой карточки).
+    QPainter painter;
+    if (!painter.begin(&printer)) {
+        if (error)
+            *error = QStringLiteral("Не удалось начать печать карточек.");
+        return false;
+    }
+
+    bool first = true;
+    bool ok = true;
+    for (const PersonRecord &record : records) {
+        if (!drawCard(painter, printer, geometry, record, record.id,
+                      formedDate, organizationName, !first, error)) {
+            ok = false;
+            break;
+        }
+        first = false;
     }
     painter.end();
 
-    return true;
+    return ok;
 }

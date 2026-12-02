@@ -4,6 +4,7 @@
 
 #include <QDate>
 #include <QString>
+#include <QVector>
 
 class QPrinter;
 
@@ -29,4 +30,16 @@ public:
                        const QDate &formedDate,
                        const QString &organizationName,
                        QString *error = nullptr);
+
+    /// Печатает несколько карточек, каждую с новой страницы.
+    ///
+    /// Все карточки рисуются в одной сессии QPainter: `QPrinter::newPage()`
+    /// работает только при активном painter. Вызов newPage() между отдельными
+    /// `render()` возвращает false, поэтому раньше печаталась только первая
+    /// карточка, а на экране появлялась ошибка.
+    static bool renderMany(QPrinter &printer,
+                           const QVector<PersonRecord> &records,
+                           const QDate &formedDate,
+                           const QString &organizationName,
+                           QString *error = nullptr);
 };

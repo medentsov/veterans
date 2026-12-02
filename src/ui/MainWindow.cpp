@@ -33,6 +33,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPalette>
 #include <QProcess>
 #include <QPushButton>
@@ -43,6 +44,8 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStringList>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
 #include <QTableView>
 #include <QTimer>
 #include <QToolBar>
@@ -135,6 +138,28 @@ void rememberExportDir(const QString &filePath)
     settings.setValue(QStringLiteral("Export/lastDir"), dir.absolutePath());
     settings.sync();
 }
+
+/// Делегат колонки галочек: не рисует рамку фокуса у текущей ячейки.
+///
+/// QStyledItemDelegate обводит PE_FrameFocusRect текстовую область ячейки.
+/// У колонки галочек текста нет, поэтому при первой загрузке справа от
+/// чекбокса в первой строке появлялся «инородный прямоугольник» — рамка
+/// текущей ячейки; после клика по таблице текущая ячейка менялась и рамка
+/// исчезала. Галочке рамка фокуса не нужна: состояние видно по самой галочке
+/// и подсветке строки.
+class CheckItemDelegate : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option,
+               const QModelIndex &index) const override
+    {
+        QStyleOptionViewItem opt = option;
+        opt.state &= ~QStyle::State_HasFocus;
+        QStyledItemDelegate::paint(painter, opt, index);
+    }
+};
 
 } // namespace
 
@@ -387,6 +412,8 @@ void MainWindow::setupTable()
     m_header->setSectionResizeMode(PersonTableModel::Check,
                                    QHeaderView::Fixed);
     m_view->setColumnWidth(PersonTableModel::Check, 36);
+    m_view->setItemDelegateForColumn(PersonTableModel::Check,
+                                     new CheckItemDelegate(m_view));
     m_view->setColumnWidth(PersonTableModel::Microdistrict, 110);
     m_view->setColumnWidth(PersonTableModel::BirthYear, 120);
     m_view->setColumnWidth(PersonTableModel::Category, 210);
