@@ -31,6 +31,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QFile>
 #include <QFileInfo>
 #include <QKeySequence>
 #include <QLabel>
@@ -478,6 +479,60 @@ void testCyrillicAndDocuments(const QString &dbPath, const QString &dir)
     Database::close();
 }
 
+// --- M8-04: печать нескольких карточек в одной сессии QPainter --------------
+
+int pdfPageCount(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return -1;
+    const QByteArray data = file.readAll();
+    // QPdfEngine пишет объекты страниц как «/Type /Page», дерево — «/Type /Pages».
+    return data.count("/Type /Page") - data.count("/Type /Pages");
+}
+
+void testMultipleCards(const QString &dbPath, const QString &dir)
+{
+    CHECK(openDatabase(dbPath));
+
+    QVector<PersonRecord> records;
+    for (int i = 0; i < 3; ++i) {
+        PersonRecord record = makeRecord(
+            QStringLiteral("Карточкин%1").arg(i + 1),
+            QStringLiteral("Иван"), QStringLiteral("Иванович"),
+            QDate(1940 + i, 1, 1), i + 1, 1, 5, 2026, 1, 2026);
+        QString insertError;
+        CHECK(PersonRepository::insert(&record, &insertError));
+        records.append(record);
+    }
+
+    // Печать «Каждую отдельно»: все карточки в одном QPainter, каждая
+    // с новой страницы. Раньше newPage() вызывался между render() без
+    // активного painter — печаталась только первая карточка.
+    const QString pdf = QDir(dir).filePath(QStringLiteral("cards-many.pdf"));
+    QPrinter printer(QPrinter::HighResolution);
+    printer.setOutputFormat(QPrinter::PdfFormat);
+    printer.setOutputFileName(pdf);
+    QString error;
+    CHECK(CardRenderer::renderMany(printer, records, QDate(2026, 11, 23),
+                                   QStringLiteral("Госпиталь ветеранов"),
+                                   &error));
+    CHECK(error.isEmpty());
+    CHECK(QFileInfo(pdf).size() > 0);
+    CHECK_EQ(pdfPageCount(pdf), int(records.size()));
+
+    // Пустой набор — понятная ошибка, а не пустой файл.
+    QPrinter emptyPrinter(QPrinter::HighResolution);
+    emptyPrinter.setOutputFormat(QPrinter::PdfFormat);
+    emptyPrinter.setOutputFileName(
+        QDir(dir).filePath(QStringLiteral("cards-empty.pdf")));
+    CHECK(!CardRenderer::renderMany(emptyPrinter, {}, QDate(2026, 11, 23),
+                                    QString(), &error));
+    CHECK_EQ(error, QStringLiteral("Нет записей для печати."));
+
+    Database::close();
+}
+
 // --- M12-01: функциональный прогон правил главного окна ---------------------
 
 void waitForUi(int milliseconds)
@@ -662,12 +717,14 @@ int main(int argc, char *argv[])
     const QString bulkDb = QDir(temp.path()).filePath(QStringLiteral("bulk.db"));
     const QString modelDb = QDir(temp.path()).filePath(QStringLiteral("model.db"));
     const QString docDb = QDir(temp.path()).filePath(QStringLiteral("doc.db"));
+    const QString manyDb = QDir(temp.path()).filePath(QStringLiteral("many.db"));
 
     testEmptyDatabase(emptyDb);
     testEdgeRecords(edgeDb);
     testBulkLoad(bulkDb);
     testSortSearchFilter(modelDb);
     testCyrillicAndDocuments(docDb, dir);
+    testMultipleCards(manyDb, dir);
     testMainWindowRules(QDir(temp.path()).filePath(QStringLiteral("window.db")));
 
     qInfo().noquote() << QStringLiteral("Проверок: %1, провалов: %2")

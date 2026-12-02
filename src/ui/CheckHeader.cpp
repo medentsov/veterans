@@ -40,7 +40,14 @@ void CheckHeader::paintSection(QPainter *painter, const QRect &rect,
     option.rect = rect;
     option.section = logicalIndex;
     option.text.clear();
+
+    // CE_Header (особенно QStyleSheetStyle из тем) оставляет у painter
+    // собственный clip, и всё нарисованное после него обрезается — чекбокс
+    // в заголовке не появлялся. Оборачиваем вызов в save/restore, чтобы
+    // вернуть clip области заголовка.
+    painter->save();
     style()->drawControl(QStyle::CE_Header, &option, painter, this);
+    painter->restore();
 
     // Рисуем чекбокс вручную: для PartiallyChecked используем минус/дефис
     // вместо закрашенного прямоугольника (State_NoChange), чтобы не

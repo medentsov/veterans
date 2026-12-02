@@ -104,22 +104,10 @@ void PrintService::printCards(QWidget *parent,
     // принтер, копии, ориентация и поля.
     QObject::connect(&preview, &QPrintPreviewDialog::paintRequested,
                      &preview, [&](QPrinter *p) {
-        bool firstPage = true;
-        for (const PersonRecord &record : records) {
-            if (!firstPage && !p->newPage()) {
-                reportError(QObject::tr(
-                    "Не удалось создать новую страницу для карточки."));
-                return;
-            }
-            firstPage = false;
-
-            QString error;
-            if (!CardRenderer::render(*p, record, record.id, formedDate,
-                                      organization, &error)) {
-                reportError(error);
-                return;
-            }
-        }
+        QString error;
+        if (!CardRenderer::renderMany(*p, records, formedDate, organization,
+                                      &error))
+            reportError(error);
     });
 
     preview.exec();
