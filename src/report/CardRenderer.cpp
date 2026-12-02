@@ -108,9 +108,11 @@ QString CardRenderer::toHtml(const PersonRecord &record,
 
     const QString number = QString::number(cardNumber)
                                .rightJustified(6, QLatin1Char('0'));
-    const QString microdistrict = record.microdistrict > 0
-        ? QString::number(record.microdistrict)
-        : dash();
+    // Составной микрорайон — до 20 символов; переносится внутри своей
+    // половины строки, не сдвигая дату рождения.
+    const QString microdistrict = record.microdistrict.trimmed().isEmpty()
+        ? dash()
+        : record.microdistrict.trimmed();
     const QString phone = phoneText(record);
 
     QString html;
@@ -169,9 +171,10 @@ QString CardRenderer::toHtml(const PersonRecord &record,
     out << QStringLiteral(
         "<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" "
         "style=\"margin-top:23px;\"><tr>"
-        "<td class=\"row\">Дата рождения: <b>")
+        "<td width=\"50%\" class=\"row\">Дата рождения: <b>")
         << birthDateText(record).toHtmlEscaped()
-        << QStringLiteral("</b></td><td class=\"row\">Микрорайон: <b>")
+        << QStringLiteral("</b></td>"
+                          "<td width=\"50%\" class=\"row\">Микрорайон: <b>")
         << microdistrict.toHtmlEscaped()
         << QStringLiteral("</b></td></tr></table>");
 

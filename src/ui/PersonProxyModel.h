@@ -12,7 +12,7 @@ struct PersonRecord;
 struct PersonFilter
 {
     QString lastName;
-    int microdistrict = 0;
+    QString microdistrict;   ///< пусто — любой; цифры — точное число, текст — часть
     int birthYear = 0;
     int categoryId = 0;
     int visitYear = 0;
@@ -21,7 +21,7 @@ struct PersonFilter
 
     bool isEmpty() const
     {
-        return lastName.isEmpty() && microdistrict == 0 && birthYear == 0
+        return lastName.isEmpty() && microdistrict.isEmpty() && birthYear == 0
             && categoryId == 0 && visitYear == 0 && subscriptionId == 0
             && subscriptionYear == 0;
     }

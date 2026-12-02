@@ -206,6 +206,16 @@ def main():
 
     check("телефон: мобильный сохраняется и читается", phone_roundtrip)
 
+    def compound_microdistrict():
+        values = list(person_values())
+        values[4] = "Северо-Западный 1234"
+        cur = con.execute(INSERT, values)
+        con.commit()
+        row = con.execute(SELECT + " WHERE p.id = ?", (cur.lastrowid,)).fetchone()
+        assert row["microdistrict"] == "Северо-Западный 1234", row["microdistrict"]
+
+    check("микрорайон: составной сохраняется и читается", compound_microdistrict)
+
     con.close()
 
     print(f"\nПроверок: {checks}, провалов: {len(failures)}")

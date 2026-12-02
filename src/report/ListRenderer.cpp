@@ -27,9 +27,9 @@ constexpr qreal kMarginMm = 15.0;
 constexpr qreal kColumnWidthsMm[kColumnCount] = {
     12.0,   // №
     75.0,   // ФИО
-    24.0,   // Микрорайон
+    34.0,   // Микрорайон: число или составной текст
     22.0,   // Год рождения
-    58.0,   // Льготная категория
+    48.0,   // Льготная категория
     26.0,   // Год посещения
     50.0,   // Подписка на газету
 };
@@ -59,8 +59,8 @@ QString birthYearText(const PersonRecord &record)
 
 QString microdistrictText(const PersonRecord &record)
 {
-    return record.microdistrict > 0 ? QString::number(record.microdistrict)
-                                    : dash();
+    const QString value = record.microdistrict.trimmed();
+    return value.isEmpty() ? dash() : value;
 }
 
 QVector<QString> rowTexts(const PersonRecord &record, int number)

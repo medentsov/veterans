@@ -48,6 +48,7 @@ public:
 private slots:
     void onPhoneTypeChanged();
     void formatPhone();
+    void onMicrodistrictModeChanged();
     void onSubscriptionChanged();
     void onPickVisitDate();
     void onSave();
@@ -72,6 +73,8 @@ private:
     bool confirmDiscard();
     PersonRecord recordFromFields() const;
     int defaultCategoryId() const;
+    QString microdistrictValue() const;
+    void setMicrodistrictValue(const QString &value);
 
     Mode m_mode;
     int m_recordId = 0;
@@ -91,6 +94,9 @@ private:
     QRadioButton *m_mobilePhone = nullptr;
 
     QSpinBox *m_microdistrict = nullptr;
+    QLineEdit *m_microdistrictText = nullptr;
+    QRadioButton *m_microdistrictNumeric = nullptr;
+    QRadioButton *m_microdistrictComposite = nullptr;
     QLineEdit *m_street = nullptr;
     QLineEdit *m_house = nullptr;
     QLineEdit *m_building = nullptr;

@@ -16,6 +16,7 @@
 #include "report/CardRenderer.h"
 #include "report/ExcelExporter.h"
 #include "report/ListRenderer.h"
+#include "ui/PersonDialog.h"
 #include "ui/PersonProxyModel.h"
 #include "ui/PersonTableModel.h"
 
@@ -38,6 +39,8 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QPrinter>
+#include <QRadioButton>
+#include <QSpinBox>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QString>
@@ -99,7 +102,7 @@ PersonRecord makeRecord(const QString &last, const QString &first,
     record.firstName = first;
     record.middleName = middle;
     record.birthDate = birth;
-    record.microdistrict = micro;
+    record.microdistrict = QString::number(micro);
     record.street = QStringLiteral("ул. Тестовая");
     record.house = QStringLiteral("1");
     record.categoryId = category;
@@ -388,7 +391,7 @@ void testSortSearchFilter(const QString &dbPath)
     CHECK_EQ(fixture.proxy.rowCount(), 1);
 
     filter = PersonFilter{};
-    filter.microdistrict = 10;
+    filter.microdistrict = QStringLiteral("10");
     fixture.proxy.setAdvancedFilter(filter);
     CHECK_EQ(fixture.proxy.rowCount(), 1);
 
@@ -415,7 +418,7 @@ void testSortSearchFilter(const QString &dbPath)
 
     // Комбинация: расширенный фильтр + быстрый поиск (логическое «И»).
     filter = PersonFilter{};
-    filter.microdistrict = 5;
+    filter.microdistrict = QStringLiteral("5");
     fixture.proxy.setAdvancedFilter(filter);
     fixture.proxy.setQuickFilter(QStringLiteral("ёлкин"));
     CHECK_EQ(fixture.proxy.rowCount(), 1);
@@ -529,6 +532,147 @@ void testMultipleCards(const QString &dbPath, const QString &dir)
     CHECK(!CardRenderer::renderMany(emptyPrinter, {}, QDate(2026, 11, 23),
                                     QString(), &error));
     CHECK_EQ(error, QStringLiteral("Нет записей для печати."));
+
+    Database::close();
+}
+
+// --- Микрорайон: составное значение, сортировка, поиск и печать -------------
+
+void testCompoundMicrodistrict(const QString &dbPath, const QString &dir)
+{
+    CHECK(openDatabase(dbPath));
+
+    PersonRecord north = makeRecord(
+        QStringLiteral("Северов"), QStringLiteral("Иван"), QString(),
+        QDate(1950, 1, 1), 1, 1, 0, 0, 0, 0);
+    north.microdistrict = QStringLiteral("Северный");
+
+    PersonRecord twelfth = makeRecord(
+        QStringLiteral("Двенадцатов"), QStringLiteral("Пётр"), QString(),
+        QDate(1960, 2, 2), 12, 1, 0, 0, 0, 0);
+    twelfth.microdistrict = QStringLiteral("12-й");
+
+    // Ровно 20 символов — верхняя граница поля «Составной».
+    PersonRecord longOne = makeRecord(
+        QStringLiteral("Длиннов"), QStringLiteral("Семён"), QString(),
+        QDate(1970, 3, 3), 3, 1, 0, 0, 0, 0);
+    longOne.microdistrict = QStringLiteral("Северо-Западный 1234");
+    CHECK_EQ(longOne.microdistrict.size(), 20);
+
+    QString error;
+    CHECK(PersonRepository::insert(&north, &error));
+    CHECK(PersonRepository::insert(&twelfth, &error));
+    CHECK(PersonRepository::insert(&longOne, &error));
+
+    PersonRecord fetched;
+    CHECK(PersonRepository::fetch(north.id, &fetched, &error));
+    CHECK_EQ(fetched.microdistrict, QStringLiteral("Северный"));
+
+    const QVector<PersonRecord> all = PersonRepository::list(&error);
+    CHECK_EQ(all.size(), 3);
+
+    ModelFixture fixture(all);
+    fixture.proxy.sort(PersonTableModel::Microdistrict, Qt::AscendingOrder);
+    CHECK_EQ(fixture.proxy.rowCount(), 3);
+
+    // Число ищется точно, текст — по части названия.
+    PersonFilter filter;
+    filter.microdistrict = QStringLiteral("12");
+    fixture.proxy.setAdvancedFilter(filter);
+    CHECK_EQ(fixture.proxy.rowCount(), 0);
+
+    filter = PersonFilter{};
+    filter.microdistrict = QStringLiteral("12-й");
+    fixture.proxy.setAdvancedFilter(filter);
+    CHECK_EQ(fixture.proxy.rowCount(), 1);
+
+    filter = PersonFilter{};
+    filter.microdistrict = QStringLiteral("Север");
+    fixture.proxy.setAdvancedFilter(filter);
+    CHECK_EQ(fixture.proxy.rowCount(), 2);
+
+    fixture.proxy.clearAdvancedFilter();
+    fixture.proxy.setQuickFilter(QStringLiteral("север"));
+    CHECK_EQ(fixture.proxy.rowCount(), 2);
+
+    fixture.proxy.setQuickFilter(QStringLiteral("12-й"));
+    CHECK_EQ(fixture.proxy.rowCount(), 1);
+    fixture.proxy.setQuickFilter(QString());
+
+    // Печать: 20-символьный микрорайон не обрезается и не ломает документы.
+    const QString html = CardRenderer::toHtml(
+        longOne, longOne.id, QDate(2026, 12, 2), QStringLiteral("Госпиталь"));
+    CHECK(html.contains(QStringLiteral("Северо-Западный 1234")));
+
+    const QString cardPdf = QDir(dir).filePath(
+        QStringLiteral("compound-micro-card.pdf"));
+    QPrinter cardPrinter(QPrinter::HighResolution);
+    cardPrinter.setOutputFormat(QPrinter::PdfFormat);
+    cardPrinter.setOutputFileName(cardPdf);
+    CHECK(CardRenderer::render(cardPrinter, longOne, longOne.id,
+                               QDate(2026, 12, 2),
+                               QStringLiteral("Госпиталь ветеранов"), &error));
+    CHECK(QFileInfo(cardPdf).size() > 0);
+
+    const QString listPdf = QDir(dir).filePath(
+        QStringLiteral("compound-micro-list.pdf"));
+    QPrinter listPrinter(QPrinter::HighResolution);
+    listPrinter.setOutputFormat(QPrinter::PdfFormat);
+    listPrinter.setOutputFileName(listPdf);
+    CHECK(ListRenderer::render(listPrinter, all, &error));
+    CHECK(QFileInfo(listPdf).size() > 0);
+
+    Database::close();
+}
+
+void testMicrodistrictDialog(const QString &dbPath)
+{
+    CHECK(openDatabase(dbPath));
+
+    PersonDialog dialog(PersonDialog::Mode::Create);
+
+    auto *number = dialog.findChild<QSpinBox *>(
+        QStringLiteral("microdistrictNumber"));
+    auto *text = dialog.findChild<QLineEdit *>(
+        QStringLiteral("microdistrictText"));
+    auto *numericButton = dialog.findChild<QRadioButton *>(
+        QStringLiteral("microdistrictNumeric"));
+    auto *compositeButton = dialog.findChild<QRadioButton *>(
+        QStringLiteral("microdistrictComposite"));
+
+    CHECK(number && text && numericButton && compositeButton);
+    if (!number || !text || !numericButton || !compositeButton) {
+        Database::close();
+        return;
+    }
+
+    CHECK_EQ(text->maxLength(), 20);
+    CHECK(number->width() >= 180 || number->maximumWidth() >= 180);
+    CHECK(numericButton->isChecked());
+    CHECK(!number->isHidden());
+    CHECK(text->isHidden());
+
+    compositeButton->setChecked(true);
+    CHECK(number->isHidden());
+    CHECK(!text->isHidden());
+
+    text->setText(QStringLiteral("Северный"));
+    numericButton->setChecked(true);
+    compositeButton->setChecked(true);
+    CHECK_EQ(text->text(), QStringLiteral("Северный"));
+
+    // Заполнение существующей записью: режим определяется по значению.
+    PersonRecord compound;
+    compound.microdistrict = QStringLiteral("12-й");
+    dialog.setRecord(compound);
+    CHECK(compositeButton->isChecked());
+    CHECK_EQ(text->text(), QStringLiteral("12-й"));
+
+    PersonRecord numeric;
+    numeric.microdistrict = QStringLiteral("7");
+    dialog.setRecord(numeric);
+    CHECK(numericButton->isChecked());
+    CHECK_EQ(number->value(), 7);
 
     Database::close();
 }
@@ -718,6 +862,10 @@ int main(int argc, char *argv[])
     const QString modelDb = QDir(temp.path()).filePath(QStringLiteral("model.db"));
     const QString docDb = QDir(temp.path()).filePath(QStringLiteral("doc.db"));
     const QString manyDb = QDir(temp.path()).filePath(QStringLiteral("many.db"));
+    const QString compoundDb = QDir(temp.path()).filePath(
+        QStringLiteral("compound.db"));
+    const QString dialogDb = QDir(temp.path()).filePath(
+        QStringLiteral("dialog.db"));
 
     testEmptyDatabase(emptyDb);
     testEdgeRecords(edgeDb);
@@ -725,6 +873,8 @@ int main(int argc, char *argv[])
     testSortSearchFilter(modelDb);
     testCyrillicAndDocuments(docDb, dir);
     testMultipleCards(manyDb, dir);
+    testCompoundMicrodistrict(compoundDb, dir);
+    testMicrodistrictDialog(dialogDb);
     testMainWindowRules(QDir(temp.path()).filePath(QStringLiteral("window.db")));
 
     qInfo().noquote() << QStringLiteral("Проверок: %1, провалов: %2")

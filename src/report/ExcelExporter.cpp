@@ -254,7 +254,7 @@ bool ExcelExporter::exportList(const QVector<PersonRecord> &records,
     }
 
     // Ширины в символах Excel; подобраны под печатный макет (PRINT-LAYOUT.md).
-    const double widths[kColumnCount] = {6.0, 42.0, 13.0, 14.0, 30.0, 14.0, 26.0};
+    const double widths[kColumnCount] = {6.0, 42.0, 22.0, 14.0, 30.0, 14.0, 26.0};
     for (int column = 0; column < kColumnCount; ++column)
         xlsx.setColumnWidth(column + 1, widths[column]);
 

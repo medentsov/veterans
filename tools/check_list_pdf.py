@@ -75,15 +75,14 @@ def check_sources():
         require(src, "constexpr qreal kMarginMm = 15.0;", "поля 15 мм")
         assert "QMarginsF(kMarginMm, kMarginMm, kMarginMm, kMarginMm)" in src, \
             "поля заданы не со всех сторон"
-        require(src, "printer.setFullPage(true)", "полная страница для вёрстки")
-        # Регрессия: после setFullPage(true) paintRect() возвращает весь лист,
-        # и поля 15 мм теряются — таблица обрезается справа (дефект M12-09).
-        assert "pageLayout().paintRect(" not in src, \
-            "paintRect() использовать нельзя: после setFullPage(true) он даёт весь лист"
-        require(src, "marginsMm.left(), marginsMm.top()",
-                "контент смещается на поля макета")
-        require(src, "paperMm.width() - marginsMm.left() - marginsMm.right()",
-                "ширина области печати без полей")
+        require(src, "printer.setFullPage(false)",
+                "печатаемая область без полей драйвера")
+        # Геометрия берётся у устройства: драйвер уже отдаёт лист минус поля,
+        # а для PDF/полного листа пересчитываем от paintRect (дефект M12-09).
+        require(src, "printer.pageLayout().paintRectPixels(printer.resolution())",
+                "область печати из параметров страницы")
+        require(src, "deviceIsPaintRect", "учёт области печати драйвера")
+        require(src, "contentWidthPx", "ширина области печати")
 
     check("A4 альбомный, поля 15 мм", landscape_a4)
 

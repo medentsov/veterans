@@ -414,7 +414,7 @@ void MainWindow::setupTable()
     m_view->setColumnWidth(PersonTableModel::Check, 36);
     m_view->setItemDelegateForColumn(PersonTableModel::Check,
                                      new CheckItemDelegate(m_view));
-    m_view->setColumnWidth(PersonTableModel::Microdistrict, 110);
+    m_view->setColumnWidth(PersonTableModel::Microdistrict, 150);
     m_view->setColumnWidth(PersonTableModel::BirthYear, 120);
     m_view->setColumnWidth(PersonTableModel::Category, 210);
     m_view->setColumnWidth(PersonTableModel::VisitYear, 130);

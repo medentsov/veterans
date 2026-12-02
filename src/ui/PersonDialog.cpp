@@ -46,6 +46,26 @@ QRegularExpression phonePattern()
     return QRegularExpression(QStringLiteral("^[0-9+()\\- ]*$"));
 }
 
+/// Составной микрорайон: буквы, цифры, пробел и частые разделители —
+/// «Северный», «12-й», «мкр. 5А», «10/2».
+QRegularExpression microdistrictPattern()
+{
+    return QRegularExpression(
+        QStringLiteral("^[\\p{L}\\p{Nd} №.,'\\-/]*$"));
+}
+
+/// Числовой микрорайон — только целое 1..999. Такие значения в форме
+/// показываются в режиме «Цифры», остальные — в режиме «Составной».
+bool isNumericMicrodistrict(const QString &value)
+{
+    const QString trimmed = value.trimmed();
+    if (trimmed.isEmpty())
+        return false;
+    bool ok = false;
+    const int number = trimmed.toInt(&ok);
+    return ok && number >= 1 && number <= 999;
+}
+
 QString placeholder()
 {
     return QStringLiteral("—");
@@ -100,6 +120,12 @@ PersonDialog::PersonDialog(Mode mode, QWidget *parent)
     connect(m_microdistrict,
             QOverload<int>::of(&QSpinBox::valueChanged),
             this, &PersonDialog::onFieldEdited);
+    connect(m_microdistrictText, &QLineEdit::textEdited,
+            this, &PersonDialog::onFieldEdited);
+    connect(m_microdistrictNumeric, &QRadioButton::toggled,
+            this, &PersonDialog::onMicrodistrictModeChanged);
+    connect(m_microdistrictComposite, &QRadioButton::toggled,
+            this, &PersonDialog::onMicrodistrictModeChanged);
     connect(m_visitYear,
             QOverload<int>::of(&QSpinBox::valueChanged),
             this, &PersonDialog::onFieldEdited);
@@ -227,11 +253,49 @@ QWidget *PersonDialog::createAddressRow()
     grid->setHorizontalSpacing(8);
     grid->setVerticalSpacing(4);
 
+    // Микрорайон шире прежних 100 px — за счёт растягиваемой улицы:
+    // в режиме «Составной» должно помещаться до 20 символов.
+    constexpr int kMicrodistrictWidth = 190;
+
     m_microdistrict = new QSpinBox(row);
     m_microdistrict->setRange(0, 999);
     m_microdistrict->setSpecialValueText(placeholder());
     m_microdistrict->setAlignment(Qt::AlignCenter);
-    m_microdistrict->setMaximumWidth(100);
+    m_microdistrict->setFixedWidth(kMicrodistrictWidth);
+    m_microdistrict->setObjectName(QStringLiteral("microdistrictNumber"));
+    m_microdistrict->setToolTip(tr("Только число от 1 до 999"));
+
+    m_microdistrictText = new QLineEdit(row);
+    m_microdistrictText->setMaxLength(20);
+    m_microdistrictText->setFixedWidth(kMicrodistrictWidth);
+    m_microdistrictText->setClearButtonEnabled(true);
+    m_microdistrictText->setPlaceholderText(tr("Северный"));
+    m_microdistrictText->setToolTip(tr("До 20 символов"));
+    m_microdistrictText->setObjectName(QStringLiteral("microdistrictText"));
+    m_microdistrictText->setValidator(
+        new QRegularExpressionValidator(microdistrictPattern(),
+                                        m_microdistrictText));
+    m_microdistrictText->setVisible(false);
+
+    auto *microModeBox = new QWidget(row);
+    auto *microModeLayout = new QHBoxLayout(microModeBox);
+    microModeLayout->setContentsMargins(0, 0, 0, 0);
+    microModeLayout->setSpacing(10);
+
+    m_microdistrictNumeric = new QRadioButton(tr("Цифры"), microModeBox);
+    m_microdistrictNumeric->setObjectName(QStringLiteral("microdistrictNumeric"));
+    m_microdistrictNumeric->setToolTip(tr("Только число от 1 до 999"));
+    m_microdistrictNumeric->setChecked(true);
+
+    m_microdistrictComposite = new QRadioButton(tr("Составной"), microModeBox);
+    m_microdistrictComposite->setObjectName(
+        QStringLiteral("microdistrictComposite"));
+    m_microdistrictComposite->setToolTip(
+        tr("Слова и цифры, до 20 символов"));
+
+    microModeLayout->addWidget(m_microdistrictNumeric);
+    microModeLayout->addWidget(m_microdistrictComposite);
+    microModeLayout->addStretch(1);
 
     m_street = new QLineEdit(row);
     m_street->setMaxLength(120);
@@ -264,7 +328,11 @@ QWidget *PersonDialog::createAddressRow()
     grid->addWidget(new QLabel(tr("Корпус"), row), 0, 3);
     grid->addWidget(new QLabel(tr("Квартира"), row), 0, 4);
 
+    // Поле и его «составной» вариант занимают одну ячейку: видно только
+    // выбранный режим. Радиокнопки стоят под полем.
     grid->addWidget(m_microdistrict, 1, 0);
+    grid->addWidget(m_microdistrictText, 1, 0);
+    grid->addWidget(microModeBox, 2, 0);
     grid->addWidget(m_street, 1, 1);
     grid->addWidget(m_house, 1, 2);
     grid->addWidget(m_building, 1, 3);
@@ -467,7 +535,7 @@ void PersonDialog::setFieldsReadOnly(bool readOnly)
 {
     const QList<QLineEdit *> lineEdits = {
         m_lastName, m_firstName, m_middleName, m_street,
-        m_house, m_building, m_apartment, m_phone,
+        m_house, m_building, m_apartment, m_phone, m_microdistrictText,
     };
     for (QLineEdit *edit : lineEdits) {
         edit->setReadOnly(readOnly);
@@ -492,6 +560,8 @@ void PersonDialog::setFieldsReadOnly(bool readOnly)
 
     m_homePhone->setEnabled(!readOnly);
     m_mobilePhone->setEnabled(!readOnly);
+    m_microdistrictNumeric->setEnabled(!readOnly);
+    m_microdistrictComposite->setEnabled(!readOnly);
     m_visitCalendarButton->setEnabled(!readOnly);
 }
 
@@ -538,9 +608,22 @@ bool PersonDialog::validate(bool markFields, bool focusFirstInvalid)
                tr("Дата рождения должна быть в диапазоне 01.01.1900 … сегодня."));
     }
 
-    const int microdistrict = m_microdistrict->value();
-    if (microdistrict < 1 || microdistrict > 999)
-        report(m_microdistrict, tr("Укажите микрорайон от 1 до 999."));
+    if (m_microdistrictComposite->isChecked()) {
+        const QString microdistrict = microdistrictValue();
+        if (microdistrict.isEmpty()) {
+            report(m_microdistrictText,
+                   tr("Укажите микрорайон: до 20 символов."));
+        } else if (microdistrict.size() > 20
+                   || !microdistrictPattern().match(microdistrict).hasMatch()) {
+            report(m_microdistrictText,
+                   tr("Микрорайон: до 20 символов; буквы, цифры, пробел, "
+                      "дефис, точка, запятая, № или /."));
+        }
+    } else {
+        const int microdistrict = m_microdistrict->value();
+        if (microdistrict < 1 || microdistrict > 999)
+            report(m_microdistrict, tr("Укажите микрорайон от 1 до 999."));
+    }
 
     const QString street = m_street->text().trimmed();
     if (street.size() > 120)
@@ -627,7 +710,7 @@ void PersonDialog::clearValidation()
 {
     const QList<QWidget *> widgets = {
         m_lastName, m_firstName, m_middleName, m_birthDate,
-        m_phone, m_microdistrict, m_street, m_house,
+        m_phone, m_microdistrict, m_microdistrictText, m_street, m_house,
         m_building, m_apartment, m_category, m_visitMonth,
         m_visitYear, m_subscription, m_subscriptionYear,
     };
@@ -670,7 +753,7 @@ PersonRecord PersonDialog::recordFromFields() const
     record.firstName = m_firstName->text().trimmed();
     record.middleName = m_middleName->text().trimmed();
     record.birthDate = m_birthDate->date();
-    record.microdistrict = m_microdistrict->value();
+    record.microdistrict = microdistrictValue();
     record.street = m_street->text().trimmed();
     record.house = m_house->text().trimmed();
     record.building = m_building->text().trimmed();
@@ -721,7 +804,7 @@ void PersonDialog::setRecord(const PersonRecord &record)
     m_middleName->setText(record.middleName);
     m_birthDate->setDate(record.birthDate.isValid() ? record.birthDate
                                                     : QDate(1950, 1, 1));
-    m_microdistrict->setValue(record.microdistrict);
+    setMicrodistrictValue(record.microdistrict);
     m_street->setText(record.street);
     m_house->setText(record.house);
     m_building->setText(record.building);
@@ -849,6 +932,65 @@ void PersonDialog::formatPhone()
 
     if (PhoneNumber::isValid(type, digits))
         m_phone->setText(PhoneNumber::format(type, digits));
+}
+
+void PersonDialog::onMicrodistrictModeChanged()
+{
+    if (!m_microdistrict || !m_microdistrictText)
+        return;
+
+    const bool composite = m_microdistrictComposite->isChecked();
+    m_microdistrict->setHidden(composite);
+    m_microdistrictText->setHidden(!composite);
+
+    if (m_updating)
+        return;
+
+    // При переключении переносим значение, если оно подходит к новому режиму.
+    if (composite) {
+        if (m_microdistrictText->text().trimmed().isEmpty()
+            && m_microdistrict->value() > 0) {
+            m_microdistrictText->setText(
+                QString::number(m_microdistrict->value()));
+        }
+    } else {
+        bool ok = false;
+        const int number = m_microdistrictText->text().trimmed().toInt(&ok);
+        if (ok && number >= 1 && number <= 999)
+            m_microdistrict->setValue(number);
+    }
+
+    onFieldEdited();
+}
+
+QString PersonDialog::microdistrictValue() const
+{
+    if (m_microdistrictComposite->isChecked())
+        return m_microdistrictText->text().trimmed();
+    if (m_microdistrict->value() > 0)
+        return QString::number(m_microdistrict->value());
+    return {};
+}
+
+void PersonDialog::setMicrodistrictValue(const QString &value)
+{
+    const QString trimmed = value.trimmed();
+    const bool numeric = trimmed.isEmpty() || isNumericMicrodistrict(trimmed);
+
+    m_microdistrictNumeric->setChecked(numeric);
+    m_microdistrictComposite->setChecked(!numeric);
+
+    if (numeric) {
+        m_microdistrict->setValue(trimmed.isEmpty() ? 0 : trimmed.toInt());
+        m_microdistrictText->clear();
+    } else {
+        m_microdistrict->setValue(0);
+        m_microdistrictText->setText(trimmed);
+    }
+
+    // Обновляем видимость поля под выбранный режим (преобразование значения
+    // подавлено флагом m_updating в setRecord).
+    onMicrodistrictModeChanged();
 }
 
 void PersonDialog::onSave()

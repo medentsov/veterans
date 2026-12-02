@@ -17,6 +17,17 @@ QString fold(const QString &text)
     return result;
 }
 
+bool isDigits(const QString &text)
+{
+    if (text.isEmpty())
+        return false;
+    for (const QChar character : text) {
+        if (!character.isDigit())
+            return false;
+    }
+    return true;
+}
+
 } // namespace
 
 PersonProxyModel::PersonProxyModel(QObject *parent)
@@ -37,7 +48,19 @@ bool PersonProxyModel::lessThan(const QModelIndex &left,
         return left.row() < right.row();
 
     switch (left.column()) {
-    case PersonTableModel::Microdistrict:
+    case PersonTableModel::Microdistrict: {
+        // Числовые микрорайоны («7», «12») сортируются как числа,
+        // составные («Северный») — как текст.
+        const QString a = left.data().toString().trimmed();
+        const QString b = right.data().toString().trimmed();
+        bool aOk = false;
+        bool bOk = false;
+        const int aNumber = a.toInt(&aOk);
+        const int bNumber = b.toInt(&bOk);
+        if (aOk && bOk)
+            return aNumber < bNumber;
+        break;
+    }
     case PersonTableModel::BirthYear:
     case PersonTableModel::VisitYear:
         return left.data().toInt() < right.data().toInt();
@@ -65,6 +88,7 @@ void PersonProxyModel::setAdvancedFilter(const PersonFilter &filter)
 {
     PersonFilter normalized = filter;
     normalized.lastName = filter.lastName.trimmed();
+    normalized.microdistrict = filter.microdistrict.trimmed();
     if (normalized == m_advancedFilter)
         return;
 
@@ -83,9 +107,25 @@ bool PersonProxyModel::matchesAdvanced(const PersonRecord &record) const
             return false;
     }
 
-    if (filter.microdistrict > 0
-        && record.microdistrict != filter.microdistrict)
-        return false;
+    if (!filter.microdistrict.isEmpty()) {
+        const QString value = record.microdistrict.trimmed();
+        const QString needle = filter.microdistrict.trimmed();
+        if (isDigits(needle)) {
+            // «10» — точное число, а не подстрока «100».
+            bool valueOk = false;
+            bool needleOk = false;
+            const int valueNumber = value.toInt(&valueOk);
+            const int needleNumber = needle.toInt(&needleOk);
+            if (!valueOk || !needleOk || valueNumber != needleNumber)
+                return false;
+        } else {
+            // Составной микрорайон ищем по части названия без учёта регистра.
+            if (!fold(value).toCaseFolded().contains(
+                    fold(needle).toCaseFolded())) {
+                return false;
+            }
+        }
+    }
 
     if (filter.birthYear > 0
         && (!record.birthDate.isValid()
@@ -133,7 +173,7 @@ bool PersonProxyModel::filterAcceptsRow(int sourceRow,
 
     QStringList parts;
     parts << record->fullName()
-          << QString::number(record->microdistrict)
+          << record->microdistrict
           << record->categoryName
           << record->subscriptionName
           << record->street
