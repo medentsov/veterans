@@ -43,7 +43,7 @@ PersonRecord readRow(const QSqlQuery &query)
     r.firstName      = query.value(2).toString();
     r.middleName     = query.value(3).toString();
     r.birthDate      = QDate::fromString(query.value(4).toString(), Qt::ISODate);
-    r.microdistrict  = query.value(5).toInt();
+    r.microdistrict  = query.value(5).toString();
     r.street         = query.value(6).toString();
     r.house          = query.value(7).toString();
     r.building       = query.value(8).toString();
@@ -86,7 +86,7 @@ void bindPerson(QSqlQuery &query, const PersonRecord &record)
     query.addBindValue(textOrEmpty(record.firstName));
     query.addBindValue(textOrEmpty(record.middleName));
     query.addBindValue(record.birthDate.toString(Qt::ISODate));
-    query.addBindValue(record.microdistrict);
+    query.addBindValue(textOrEmpty(record.microdistrict));
     query.addBindValue(textOrEmpty(record.street));
     query.addBindValue(textOrEmpty(record.house));
     query.addBindValue(textOrEmpty(record.building));

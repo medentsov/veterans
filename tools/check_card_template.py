@@ -64,16 +64,17 @@ def check_page():
         require(src, "QPageLayout::Portrait", "книжная ориентация")
         require(src, "QMarginsF(20.0, 15.0, 15.0, 15.0)",
                 "поля 20/15/15/15 мм")
-        require(src, "printer.setFullPage(true)", "полная страница без полей драйвера")
-        require(src, "contentMm.left() * 96.0 / 25.4",
-                "позиция контента считается от полей макета")
+        require(src, "printer.setFullPage(false)",
+                "печатаемая область без полей драйвера")
+        require(src, "printer.pageLayout().paintRectPixels(printer.resolution())",
+                "область печати из параметров страницы")
 
     check("A4 книжная, поля 20/15/15/15 мм", layout)
 
     def document():
         require(src, "#include <QTextDocument>", "подключение QTextDocument")
         require(src, "QTextDocument document;", "создание документа")
-        require(src, "document.setHtml(toHtml(", "HTML в документ")
+        require(src, "document.setHtml(CardRenderer::toHtml(", "HTML в документ")
         require(src, "document.drawContents(", "ручная отрисовка страниц")
         require(src, "painter.begin(&printer)", "рисование в принтер")
         # document.print() добавляет собственную нумерацию страниц,
@@ -163,6 +164,7 @@ def check_field_order():
     def two_columns():
         require(src, "Дата рождения:", "дата рождения")
         require(src, "Микрорайон:", "микрорайон в той же строке")
+        require(src, 'width=\\"50%\\"', "половина строки под микрорайон")
         require(src, ".row { font-size:10pt;", "строка 10 pt")
 
     check("дата рождения и микрорайон в одной строке", two_columns)

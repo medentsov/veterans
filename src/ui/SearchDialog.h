@@ -29,7 +29,7 @@ private:
     void loadDictionaries();
 
     QLineEdit *m_lastName = nullptr;
-    QSpinBox *m_microdistrict = nullptr;
+    QLineEdit *m_microdistrict = nullptr;
     QSpinBox *m_birthYear = nullptr;
     QComboBox *m_category = nullptr;
     QSpinBox *m_visitYear = nullptr;

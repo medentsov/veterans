@@ -13,7 +13,7 @@ struct PersonRecord
     QString firstName;
     QString middleName;
     QDate birthDate;
-    int microdistrict = 0;
+    QString microdistrict;    ///< «7» (цифры) или составной текст до 20 символов
     QString street;
     QString house;
     QString building;

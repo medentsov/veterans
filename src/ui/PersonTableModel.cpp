@@ -102,6 +102,8 @@ QVariant PersonTableModel::data(const QModelIndex &index, int role) const
             if (!address.isEmpty())
                 return address;
         }
+        if (index.column() == Microdistrict)
+            return record.microdistrict;   // полное значение, если ячейка обрезана
         return {};
 
     case Qt::DisplayRole:
@@ -111,7 +113,9 @@ QVariant PersonTableModel::data(const QModelIndex &index, int role) const
         case FullName:
             return record.fullName();
         case Microdistrict:
-            return record.microdistrict;   // int — корректная сортировка
+            // Строка: «7» или составной текст. Числовые значения сортируются
+            // как числа в PersonProxyModel.
+            return record.microdistrict;
         case BirthYear:
             return record.birthDate.isValid() ? record.birthDate.year()
                                               : QVariant(placeholders());

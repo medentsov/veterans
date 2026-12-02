@@ -133,9 +133,21 @@ def main():
     check("корректная запись вставляется", insert_valid)
 
     check("микрорайон 0 отклоняется",
-          lambda: expect_error(con, person_sql, valid[:4] + (0,) + valid[5:]))
+          lambda: expect_error(con, person_sql, valid[:4] + ("0",) + valid[5:]))
     check("микрорайон 1000 отклоняется",
-          lambda: expect_error(con, person_sql, valid[:4] + (1000,) + valid[5:]))
+          lambda: expect_error(con, person_sql, valid[:4] + ("1000",) + valid[5:]))
+    check("составной микрорайон принимается",
+          lambda: (con.execute(person_sql, valid[:4] + ("Северный",) + valid[5:])
+                   or con.commit() or True))
+    check("микрорайон из 20 символов принимается",
+          lambda: (con.execute(person_sql, valid[:4] + ("Северо-Западный 1234",)
+                               + valid[5:])
+                   or con.commit() or True))
+    check("микрорайон из 21 символа отклоняется",
+          lambda: expect_error(con, person_sql,
+                               valid[:4] + ("Северо-Западный 12345",) + valid[5:]))
+    check("пустой микрорайон отклоняется",
+          lambda: expect_error(con, person_sql, valid[:4] + ("",) + valid[5:]))
     check("дата рождения не в ISO отклоняется",
           lambda: expect_error(con, person_sql, valid[:3] + ("12.03.1948",) + valid[4:]))
     check("месяц посещения 13 отклоняется",

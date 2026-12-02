@@ -47,10 +47,12 @@ SearchDialog::SearchDialog(QWidget *parent)
     m_lastName->setPlaceholderText(tr("часть фамилии"));
     form->addRow(tr("Фамилия"), m_lastName);
 
-    m_microdistrict = new QSpinBox(this);
-    m_microdistrict->setRange(0, 999);
-    m_microdistrict->setSpecialValueText(tr("любой"));
-    m_microdistrict->setAlignment(Qt::AlignCenter);
+    m_microdistrict = new QLineEdit(this);
+    m_microdistrict->setMaxLength(20);
+    m_microdistrict->setClearButtonEnabled(true);
+    m_microdistrict->setPlaceholderText(tr("любой: число или часть названия"));
+    m_microdistrict->setToolTip(
+        tr("Число ищется точно, текст — по части названия"));
     form->addRow(tr("Микрорайон"), m_microdistrict);
 
     m_birthYear = new QSpinBox(this);
@@ -95,7 +97,7 @@ SearchDialog::SearchDialog(QWidget *parent)
     connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
     connect(resetButton, &QPushButton::clicked, this, [this] {
         m_lastName->clear();
-        m_microdistrict->setValue(0);
+        m_microdistrict->clear();
         m_birthYear->setValue(0);
         m_category->setCurrentIndex(0);
         m_visitYear->setValue(0);
@@ -113,7 +115,7 @@ PersonFilter SearchDialog::filter() const
 {
     PersonFilter result;
     result.lastName = m_lastName->text().trimmed();
-    result.microdistrict = m_microdistrict->value();
+    result.microdistrict = m_microdistrict->text().trimmed();
     result.birthYear = m_birthYear->value();
     result.categoryId = m_category->currentData().toInt();
     result.visitYear = m_visitYear->value();
@@ -125,7 +127,7 @@ PersonFilter SearchDialog::filter() const
 void SearchDialog::setFilter(const PersonFilter &filter)
 {
     m_lastName->setText(filter.lastName);
-    m_microdistrict->setValue(filter.microdistrict);
+    m_microdistrict->setText(filter.microdistrict);
     m_birthYear->setValue(filter.birthYear);
     m_visitYear->setValue(filter.visitYear);
 

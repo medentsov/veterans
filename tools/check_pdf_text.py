@@ -37,6 +37,8 @@ EXPECTED_TEXT = {
     "list.pdf": (FIO_MIXED,),
     "long-card.pdf": ("Ж" * 400, "И" * 200, "У" * 1500),
     "long-list.pdf": ("Ж" * 400, "И" * 200),
+    "compound-micro-card.pdf": ("Северо-Западный 1234",),
+    "compound-micro-list.pdf": ("Северо-Западный 1234", "12-й"),
 }
 
 EXPECTED_XLSX_TEXT = {
