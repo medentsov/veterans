@@ -1,4 +1,4 @@
-<#
+﻿<#
     Portable-сборка «Ветеранов» (M11-01).
 
     Копирует собранный Veterans.exe в dist\Veterans, добавляет DLL и плагины
@@ -46,7 +46,11 @@ if ($QtBin) {
 }
 
 Write-Host "Копирование библиотек Qt..."
-& $windeployqt --release --compiler-runtime --no-translations $stagedExe
+# Без --release/--debug: для MinGW windeployqt определяет тип сборки
+# автоматически. С --release фильтр плагинов не находит qwindows.dll
+# (GNU ld не ставит IMAGE_FILE_DEBUG_STRIPPED), и упаковка падает
+# с «Unable to find the platform plugin».
+& $windeployqt --compiler-runtime --no-translations $stagedExe
 if ($LASTEXITCODE -ne 0) {
     throw "windeployqt завершился с кодом $LASTEXITCODE"
 }
