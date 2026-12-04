@@ -105,8 +105,8 @@ void PrintService::printCards(QWidget *parent,
     QObject::connect(&preview, &QPrintPreviewDialog::paintRequested,
                      &preview, [&](QPrinter *p) {
         QString error;
-        if (!CardRenderer::renderMany(*p, records, formedDate, organization,
-                                      &error))
+        if (!CardRenderer::renderMany(*p, records, formedDate,
+                                      organization, &error))
             reportError(error);
     });
 

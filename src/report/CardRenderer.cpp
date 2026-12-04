@@ -18,21 +18,6 @@ QString dash()
     return QStringLiteral("—");
 }
 
-/// В карточке печатается только месяц и год, поэтому нужен именительный
-/// падеж: «май 2026», а не «мая 2026» (родительный — для полной даты).
-/// Так же пример в `docs/PRINT-LAYOUT.md` (M12-07: падеж и толщина линий
-/// приведены к одному виду в макете, чекере и коде).
-QString monthNameNominative(int month)
-{
-    static const char *const names[] = {
-        "январь", "февраль", "март", "апрель", "май", "июнь",
-        "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь",
-    };
-    if (month < 1 || month > 12)
-        return {};
-    return QString::fromUtf8(names[month - 1]);
-}
-
 QString addressText(const PersonRecord &record)
 {
     QStringList parts;
@@ -49,15 +34,14 @@ QString addressText(const PersonRecord &record)
 
 QString visitDateText(const PersonRecord &record)
 {
-    if (record.visitYear <= 0)
-        return dash();
+    return record.visitDate.isValid()
+        ? record.visitDate.toString(QStringLiteral("dd.MM.yyyy"))
+        : dash();
+}
 
-    if (record.visitMonth >= 1 && record.visitMonth <= 12) {
-        return QStringLiteral("%1 %2")
-            .arg(monthNameNominative(record.visitMonth))
-            .arg(record.visitYear);
-    }
-    return QString::number(record.visitYear);
+QString uikText(const PersonRecord &record)
+{
+    return record.uik > 0 ? QString::number(record.uik) : dash();
 }
 
 QString subscriptionText(const PersonRecord &record)
@@ -195,6 +179,11 @@ QString CardRenderer::toHtml(const PersonRecord &record,
         << (record.categoryName.isEmpty() ? dash()
                                           : record.categoryName)
                .toHtmlEscaped()
+        << QStringLiteral("</p>");
+
+    out << QStringLiteral("<p class=\"label\">УИК:</p>")
+        << QStringLiteral("<p class=\"value\">")
+        << uikText(record).toHtmlEscaped()
         << QStringLiteral("</p>");
 
     out << QStringLiteral(

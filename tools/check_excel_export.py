@@ -29,7 +29,8 @@ HEADERS = [
     "Микрорайон",
     "Год рождения",
     "Льготная категория",
-    "Год посещения",
+    "УИК",
+    "Дата посещения",
     "Подписка на газету",
 ]
 
@@ -69,7 +70,7 @@ def check_sources():
         missing = [h for h in HEADERS if f'QStringLiteral("{h}")' not in text]
         assert not missing, f"нет заголовков: {missing}"
 
-    check("шапка: 7 колонок как в PRINT-LAYOUT", headers_present)
+    check("шапка: 8 колонок как в PRINT-LAYOUT", headers_present)
 
     def formatting():
         for needle in (
@@ -91,7 +92,7 @@ def check_sources():
 
     def freeze_and_filter():
         for needle in ('ySplit=\\"1\\"', 'topLeftCell=\\"A2\\"',
-                       'state=\\"frozen\\"', '"<autoFilter ref=\\"A1:G"'):
+                       'state=\\"frozen\\"', '"<autoFilter ref=\\"A1:H"'):
             assert needle in text, f"не найдено: {needle}"
 
     check("закрепление строки и автофильтр в коде", freeze_and_filter)
@@ -140,7 +141,7 @@ SHEET_TEMPLATE = (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<worksheet xmlns="http://schemas.openxmlformats.org/'
     'spreadsheetml/2006/main">'
-    '<dimension ref="A1:G3"/>'
+    '<dimension ref="A1:H3"/>'
     '<sheetViews>{view}</sheetViews>'
     '<sheetFormatPr defaultRowHeight="15"/>'
     '<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData>'
@@ -165,7 +166,7 @@ def check_xml_logic():
 
             close = "</sheetData>"
             pos = sheet.index(close) + len(close)
-            sheet = sheet[:pos] + '<autoFilter ref="A1:G3"/>' + sheet[pos:]
+            sheet = sheet[:pos] + '<autoFilter ref="A1:H3"/>' + sheet[pos:]
 
             root = ET.fromstring(sheet)
             container = next(el for el in root.iter()
@@ -183,7 +184,7 @@ def check_xml_logic():
             assert pane.get("state") == "frozen"
 
             auto = next(el for el in root.iter() if local(el.tag) == "autoFilter")
-            assert auto.get("ref") == "A1:G3"
+            assert auto.get("ref") == "A1:H3"
 
             tags = [local(el.tag) for el in list(root)]
             assert tags.index("autoFilter") == tags.index("sheetData") + 1, tags
@@ -242,9 +243,9 @@ def check_xlsx(path):
     def autofilter():
         auto = next((el for el in sheet.iter() if local(el.tag) == "autoFilter"), None)
         assert auto is not None, "нет <autoFilter>"
-        assert re.fullmatch(r"A1:G\d+", auto.get("ref", "")), auto.attrib
+        assert re.fullmatch(r"A1:H\d+", auto.get("ref", "")), auto.attrib
 
-    check("файл: автофильтр A1:G…", autofilter)
+    check("файл: автофильтр A1:H…", autofilter)
 
     def header():
         row = next((el for el in sheet.iter()
@@ -259,14 +260,14 @@ def check_xlsx(path):
                 values.append(strings[int(value.text)])
             else:
                 values.append(value.text)
-        assert values[:7] == HEADERS, values[:7]
+        assert values[:8] == HEADERS, values[:8]
 
-    check("файл: шапка из 7 колонок", header)
+    check("файл: шапка из 8 колонок", header)
 
     def widths():
         cols = [el for el in sheet.iter() if local(el.tag) == "col"]
-        assert len(cols) >= 7, f"колонок с шириной: {len(cols)}"
-        assert all(float(c.get("width", "0")) > 0 for c in cols[:7])
+        assert len(cols) >= 8, f"колонок с шириной: {len(cols)}"
+        assert all(float(c.get("width", "0")) > 0 for c in cols[:8])
 
     check("файл: заданы ширины колонок", widths)
 

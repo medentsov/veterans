@@ -22,8 +22,8 @@ struct PersonRecord
     QString phone;            ///< только цифры, см. core/PhoneNumber
     int categoryId = 0;
     QString categoryName;
-    int visitMonth = 0;   ///< 0 — не задано
-    int visitYear = 0;    ///< 0 — не задано
+    QDate visitDate;          ///< невалидная дата — посещения не было
+    int uik = 0;              ///< номер УИК 100–999; 0 — не задан
     int subscriptionId = 0;
     QString subscriptionName;
     int subscriptionYear = 0;

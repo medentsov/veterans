@@ -3,6 +3,7 @@
 #include "core/PhoneNumber.h"
 #include "ui/PersonTableModel.h"
 
+#include <QDate>
 #include <QLocale>
 #include <QStringList>
 
@@ -62,8 +63,18 @@ bool PersonProxyModel::lessThan(const QModelIndex &left,
         break;
     }
     case PersonTableModel::BirthYear:
-    case PersonTableModel::VisitYear:
+    case PersonTableModel::Uik:
         return left.data().toInt() < right.data().toInt();
+    case PersonTableModel::VisitDate: {
+        // В ячейке дата в формате «дд.мм.гггг», сравниваем по календарю.
+        const QDate a = QDate::fromString(left.data().toString(),
+                                          QStringLiteral("dd.MM.yyyy"));
+        const QDate b = QDate::fromString(right.data().toString(),
+                                          QStringLiteral("dd.MM.yyyy"));
+        if (a.isValid() && b.isValid())
+            return a < b;
+        break;
+    }
     default:
         break;
     }
@@ -135,7 +146,12 @@ bool PersonProxyModel::matchesAdvanced(const PersonRecord &record) const
     if (filter.categoryId > 0 && record.categoryId != filter.categoryId)
         return false;
 
-    if (filter.visitYear > 0 && record.visitYear != filter.visitYear)
+    if (filter.uik > 0 && record.uik != filter.uik)
+        return false;
+
+    if (filter.visitYear > 0
+        && (!record.visitDate.isValid()
+            || record.visitDate.year() != filter.visitYear))
         return false;
 
     if (filter.subscriptionId > 0
@@ -185,14 +201,12 @@ bool PersonProxyModel::filterAcceptsRow(int sourceRow,
         parts << QString::number(record->birthDate.year())
               << record->birthDate.toString(QStringLiteral("dd.MM.yyyy"));
     }
-    if (record->visitYear > 0)
-        parts << QString::number(record->visitYear);
-    if (record->visitMonth > 0 && record->visitMonth <= 12
-        && record->visitYear > 0) {
-        parts << QStringLiteral("%1.%2")
-                     .arg(record->visitMonth, 2, 10, QLatin1Char('0'))
-                     .arg(record->visitYear);
+    if (record->visitDate.isValid()) {
+        parts << QString::number(record->visitDate.year())
+              << record->visitDate.toString(QStringLiteral("dd.MM.yyyy"));
     }
+    if (record->uik > 0)
+        parts << QString::number(record->uik);
     if (record->subscriptionYear > 0)
         parts << QString::number(record->subscriptionYear);
     if (!record->phone.isEmpty()) {

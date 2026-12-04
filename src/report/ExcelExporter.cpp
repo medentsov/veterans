@@ -19,7 +19,7 @@
 
 namespace {
 
-constexpr int kColumnCount = 7;
+constexpr int kColumnCount = 8;
 constexpr int kHeaderRow = 1;
 constexpr int kFirstDataRow = 2;
 
@@ -116,7 +116,7 @@ bool injectWorksheetFeatures(const QString &filePath, int lastRow, QString *erro
             }
             pos += closeSheetData.size();
 
-            const QByteArray filter = "<autoFilter ref=\"A1:G"
+            const QByteArray filter = "<autoFilter ref=\"A1:H"
                 + QByteArray::number(qMax(1, lastRow)) + "\"/>";
             sheet.insert(pos, filter);
         }
@@ -217,7 +217,8 @@ bool ExcelExporter::exportList(const QVector<PersonRecord> &records,
         QStringLiteral("Микрорайон"),
         QStringLiteral("Год рождения"),
         QStringLiteral("Льготная категория"),
-        QStringLiteral("Год посещения"),
+        QStringLiteral("УИК"),
+        QStringLiteral("Дата посещения"),
         QStringLiteral("Подписка на газету"),
     };
     for (int column = 0; column < headers.size(); ++column)
@@ -244,17 +245,25 @@ bool ExcelExporter::exportList(const QVector<PersonRecord> &records,
                    record.categoryName.isEmpty() ? dash() : record.categoryName,
                    left);
 
-        if (record.visitYear > 0)
-            xlsx.write(row, 6, record.visitYear, center);
+        if (record.uik > 0)
+            xlsx.write(row, 6, record.uik, center);
         else
             xlsx.write(row, 6, dash(), center);
 
-        xlsx.write(row, 7, subscriptionText(record), left);
+        if (record.visitDate.isValid())
+            xlsx.write(row, 7,
+                       record.visitDate.toString(QStringLiteral("dd.MM.yyyy")),
+                       center);
+        else
+            xlsx.write(row, 7, dash(), center);
+
+        xlsx.write(row, 8, subscriptionText(record), left);
         ++row;
     }
 
     // Ширины в символах Excel; подобраны под печатный макет (PRINT-LAYOUT.md).
-    const double widths[kColumnCount] = {6.0, 42.0, 22.0, 14.0, 30.0, 14.0, 26.0};
+    const double widths[kColumnCount] = {6.0, 40.0, 20.0, 14.0, 28.0,
+                                         10.0, 16.0, 26.0};
     for (int column = 0; column < kColumnCount; ++column)
         xlsx.setColumnWidth(column + 1, widths[column]);
 

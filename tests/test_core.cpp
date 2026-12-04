@@ -27,7 +27,9 @@
 #include <QApplication>
 #include <QAction>
 #include <QCollator>
+#include <QComboBox>
 #include <QDate>
+#include <QDateEdit>
 #include <QDebug>
 #include <QDir>
 #include <QElapsedTimer>
@@ -106,8 +108,10 @@ PersonRecord makeRecord(const QString &last, const QString &first,
     record.street = QStringLiteral("ул. Тестовая");
     record.house = QStringLiteral("1");
     record.categoryId = category;
-    record.visitMonth = visitMonth;
-    record.visitYear = visitYear;
+    record.visitDate = (visitMonth > 0 && visitYear > 0)
+        ? QDate(visitYear, visitMonth, 1)
+        : QDate();
+    record.uik = 0;
     record.subscriptionId = subscription;
     record.subscriptionYear = subscriptionYear;
     return record;
@@ -285,6 +289,9 @@ QVector<PersonRecord> insertSearchRecords()
                                  QDate(1948, 3, 12), 7, 1, 3, 2026, 1, 2026);
     r1.phoneType = 1;
     r1.phone = QStringLiteral("79161234567");
+    // Полная дата и УИК: проверяем, что день не теряется в БД и поиске.
+    r1.visitDate = QDate(2026, 3, 17);
+    r1.uik = 289;
     records << r1;
 
     PersonRecord r2 = makeRecord(QStringLiteral("Фёдоров"),
@@ -335,7 +342,8 @@ void testSortSearchFilter(const QString &dbPath)
         PersonTableModel::Microdistrict,
         PersonTableModel::BirthYear,
         PersonTableModel::Category,
-        PersonTableModel::VisitYear,
+        PersonTableModel::Uik,
+        PersonTableModel::VisitDate,
         PersonTableModel::Subscription,
     };
 
@@ -347,10 +355,19 @@ void testSortSearchFilter(const QString &dbPath)
             const QVariant b = fixture.proxy.index(row, column).data();
             const bool numeric = column == PersonTableModel::Microdistrict
                 || column == PersonTableModel::BirthYear
-                || column == PersonTableModel::VisitYear;
-            const bool ok = numeric
-                ? a.toInt() <= b.toInt()
-                : collator.compare(a.toString(), b.toString()) <= 0;
+                || column == PersonTableModel::Uik;
+            bool ok = false;
+            if (numeric) {
+                ok = a.toInt() <= b.toInt();
+            } else if (column == PersonTableModel::VisitDate) {
+                const QDate dateA = QDate::fromString(
+                    a.toString(), QStringLiteral("dd.MM.yyyy"));
+                const QDate dateB = QDate::fromString(
+                    b.toString(), QStringLiteral("dd.MM.yyyy"));
+                ok = (!dateA.isValid() || !dateB.isValid() || dateA <= dateB);
+            } else {
+                ok = collator.compare(a.toString(), b.toString()) <= 0;
+            }
             if (!ok) {
                 ordered = false;
                 qCritical().noquote()
@@ -377,6 +394,12 @@ void testSortSearchFilter(const QString &dbPath)
     CHECK_EQ(fixture.proxy.rowCount(), 1);
 
     fixture.proxy.setQuickFilter(QStringLiteral("ветеран труда"));
+    CHECK_EQ(fixture.proxy.rowCount(), 1);
+
+    fixture.proxy.setQuickFilter(QStringLiteral("17.03.2026"));
+    CHECK_EQ(fixture.proxy.rowCount(), 1);
+
+    fixture.proxy.setQuickFilter(QStringLiteral("289"));
     CHECK_EQ(fixture.proxy.rowCount(), 1);
 
     fixture.proxy.setQuickFilter(QStringLiteral("смирнов петров"));
@@ -407,6 +430,11 @@ void testSortSearchFilter(const QString &dbPath)
 
     filter = PersonFilter{};
     filter.visitYear = 2025;
+    fixture.proxy.setAdvancedFilter(filter);
+    CHECK_EQ(fixture.proxy.rowCount(), 1);
+
+    filter = PersonFilter{};
+    filter.uik = 289;
     fixture.proxy.setAdvancedFilter(filter);
     CHECK_EQ(fixture.proxy.rowCount(), 1);
 
@@ -673,6 +701,72 @@ void testMicrodistrictDialog(const QString &dbPath)
     dialog.setRecord(numeric);
     CHECK(numericButton->isChecked());
     CHECK_EQ(number->value(), 7);
+
+    // Дата посещения — полная дата, а не месяц/год: день 31 доступен
+    // и календарь подставляет именно выбранное число (дефект заказчика).
+    auto *visitDate = dialog.findChild<QDateEdit *>(
+        QStringLiteral("visitDate"));
+    CHECK(visitDate);
+    if (visitDate) {
+        // Пустая дата показывается прочерком, а не 01.01.1900.
+        CHECK_EQ(visitDate->text(), QStringLiteral("—"));
+
+        visitDate->setDate(QDate(2026, 1, 31));
+        CHECK_EQ(visitDate->date(), QDate(2026, 1, 31));
+        CHECK_EQ(visitDate->text(), QStringLiteral("31.01.2026"));
+        CHECK_EQ(visitDate->displayFormat(), QStringLiteral("dd.MM.yyyy"));
+        CHECK(visitDate->calendarPopup());
+
+        PersonRecord withDate;
+        withDate.visitDate = QDate(2026, 3, 17);
+        dialog.setRecord(withDate);
+        CHECK_EQ(visitDate->date(), QDate(2026, 3, 17));
+        CHECK_EQ(visitDate->text(), QStringLiteral("17.03.2026"));
+
+        // Очистка возвращает прочерк, дата в записи — невалидная.
+        dialog.setRecord(PersonRecord{});
+        CHECK_EQ(visitDate->text(), QStringLiteral("—"));
+    }
+
+    // УИК: список 289…333 или ручной ввод трёхзначного номера.
+    auto *uikList = dialog.findChild<QComboBox *>(QStringLiteral("uikList"));
+    auto *uikManual = dialog.findChild<QLineEdit *>(
+        QStringLiteral("uikManual"));
+    auto *uikFromList = dialog.findChild<QRadioButton *>(
+        QStringLiteral("uikFromList"));
+    auto *uikManualMode = dialog.findChild<QRadioButton *>(
+        QStringLiteral("uikManualMode"));
+    CHECK(uikList && uikManual && uikFromList && uikManualMode);
+    if (uikList && uikManual && uikFromList && uikManualMode) {
+        CHECK_EQ(uikList->count(), 46);   // «—» + 289…333
+        CHECK_EQ(uikList->itemData(1).toInt(), 289);
+        CHECK_EQ(uikList->itemData(uikList->count() - 1).toInt(), 333);
+        CHECK_EQ(uikManual->maxLength(), 3);
+        CHECK_EQ(uikManual->placeholderText(), QStringLiteral("100–999"));
+
+        // Значение из списка показывается в списке.
+        PersonRecord fromList;
+        fromList.uik = 300;
+        dialog.setRecord(fromList);
+        CHECK(uikFromList->isChecked());
+        CHECK(!uikList->isHidden());
+        CHECK(uikManual->isHidden());
+        CHECK_EQ(uikList->currentData().toInt(), 300);
+
+        // Значение вне списка — режим ручного ввода.
+        PersonRecord manual;
+        manual.uik = 150;
+        dialog.setRecord(manual);
+        CHECK(uikManualMode->isChecked());
+        CHECK(uikList->isHidden());
+        CHECK(!uikManual->isHidden());
+        CHECK_EQ(uikManual->text(), QStringLiteral("150"));
+
+        // Пустое значение — режим списка с прочерком.
+        dialog.setRecord(PersonRecord{});
+        CHECK(uikFromList->isChecked());
+        CHECK_EQ(uikList->currentData().toInt(), 0);
+    }
 
     Database::close();
 }

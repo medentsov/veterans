@@ -3,15 +3,14 @@
 #include "core/PhoneNumber.h"
 #include "data/PersonRepository.h"
 #include "report/PrintService.h"
+#include "ui/VisitDateEdit.h"
 
 #include <QAbstractSpinBox>
 #include <QApplication>
-#include <QCalendarWidget>
 #include <QComboBox>
 #include <QDate>
 #include <QDateEdit>
 #include <QDebug>
-#include <QDialogButtonBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -71,6 +70,18 @@ QString placeholder()
     return QStringLiteral("—");
 }
 
+/// УИК: диапазон списка в форме (номера 289…333) и допустимые значения
+/// ручного ввода (любое трёхзначное число 100…999).
+constexpr int kUikListFirst = 289;
+constexpr int kUikListLast = 333;
+constexpr int kUikManualMin = 100;
+constexpr int kUikManualMax = 999;
+
+QRegularExpression uikPattern()
+{
+    return QRegularExpression(QStringLiteral("^[1-9][0-9]{2}$"));
+}
+
 } // namespace
 
 PersonDialog::PersonDialog(Mode mode, QWidget *parent)
@@ -81,7 +92,7 @@ PersonDialog::PersonDialog(Mode mode, QWidget *parent)
 
     setWindowIcon(QIcon(QStringLiteral(":/icons/veterans-256.png")));
     setMinimumWidth(900);
-    resize(1000, 360);
+    resize(1000, 440);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(14, 14, 14, 14);
@@ -126,16 +137,21 @@ PersonDialog::PersonDialog(Mode mode, QWidget *parent)
             this, &PersonDialog::onMicrodistrictModeChanged);
     connect(m_microdistrictComposite, &QRadioButton::toggled,
             this, &PersonDialog::onMicrodistrictModeChanged);
-    connect(m_visitYear,
-            QOverload<int>::of(&QSpinBox::valueChanged),
+    connect(m_visitDate, &QDateEdit::dateChanged,
             this, &PersonDialog::onFieldEdited);
+    connect(m_uikList,
+            QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &PersonDialog::onFieldEdited);
+    connect(m_uikManual, &QLineEdit::textEdited,
+            this, &PersonDialog::onFieldEdited);
+    connect(m_uikFromList, &QRadioButton::toggled,
+            this, &PersonDialog::onUikModeChanged);
+    connect(m_uikManualMode, &QRadioButton::toggled,
+            this, &PersonDialog::onUikModeChanged);
     connect(m_subscriptionYear,
             QOverload<int>::of(&QSpinBox::valueChanged),
             this, &PersonDialog::onFieldEdited);
     connect(m_category,
-            QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &PersonDialog::onFieldEdited);
-    connect(m_visitMonth,
             QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &PersonDialog::onFieldEdited);
     connect(m_subscription,
@@ -362,32 +378,81 @@ QWidget *PersonDialog::createDetailsRow()
     visitLayout->setContentsMargins(0, 0, 0, 0);
     visitLayout->setSpacing(6);
 
-    m_visitMonth = new QComboBox(visitBox);
-    m_visitMonth->addItem(placeholder(), 0);
-    for (int month = 1; month <= 12; ++month) {
-        m_visitMonth->addItem(
-            QStringLiteral("%1").arg(month, 2, 10, QLatin1Char('0')), month);
-    }
-    m_visitMonth->setMinimumWidth(60);
+    // Полная дата посещения: календарь и ручной ввод дня, месяца и года.
+    // Пустое значение показывает «—», а календарь открывается на текущем
+    // месяце, а не на январе 1900 года.
+    m_visitDate = new VisitDateEdit(visitBox);
+    m_visitDate->setObjectName(QStringLiteral("visitDate"));
+    m_visitDate->setDisplayFormat(QStringLiteral("dd.MM.yyyy"));
+    m_visitDate->setMaximumDate(
+        QDate(QDate::currentDate().year() + 1, 12, 31));
+    m_visitDate->clearDate();
+    m_visitDate->setMinimumWidth(120);
+    m_visitDate->setToolTip(tr("Дата посещения госпиталя"));
 
-    m_visitYear = new QSpinBox(visitBox);
-    m_visitYear->setRange(0, QDate::currentDate().year() + 1);
-    m_visitYear->setSpecialValueText(placeholder());
-    m_visitYear->setAlignment(Qt::AlignCenter);
-    m_visitYear->setMinimumWidth(90);
+    m_visitClearButton = new QToolButton(visitBox);
+    m_visitClearButton->setText(QStringLiteral("×"));
+    m_visitClearButton->setToolTip(tr("Очистить дату посещения"));
+    m_visitClearButton->setAccessibleName(tr("Очистить дату посещения"));
+    m_visitClearButton->setAutoRaise(true);
+    m_visitClearButton->setFixedSize(28, 28);
+    connect(m_visitClearButton, &QToolButton::clicked,
+            this, &PersonDialog::onClearVisitDate);
 
-    m_visitCalendarButton = new QToolButton(visitBox);
-    m_visitCalendarButton->setText(QStringLiteral("…"));
-    m_visitCalendarButton->setToolTip(tr("Выбрать месяц и год в календаре"));
-    m_visitCalendarButton->setAccessibleName(tr("Календарь посещения"));
-    m_visitCalendarButton->setAutoRaise(true);
-    m_visitCalendarButton->setFixedSize(28, 28);
-    connect(m_visitCalendarButton, &QToolButton::clicked,
-            this, &PersonDialog::onPickVisitDate);
+    visitLayout->addWidget(m_visitDate, 1);
+    visitLayout->addWidget(m_visitClearButton);
 
-    visitLayout->addWidget(m_visitMonth);
-    visitLayout->addWidget(m_visitYear);
-    visitLayout->addWidget(m_visitCalendarButton);
+    // УИК: список 289…333 или ручной ввод трёхзначного номера.
+    auto *uikBox = new QWidget(row);
+    auto *uikLayout = new QVBoxLayout(uikBox);
+    uikLayout->setContentsMargins(0, 0, 0, 0);
+    uikLayout->setSpacing(4);
+
+    auto *uikLabel = new QLabel(tr("УИК"), uikBox);
+
+    m_uikList = new QComboBox(uikBox);
+    m_uikList->setObjectName(QStringLiteral("uikList"));
+    // Тема оформляет выпадающие списки как меню, где maxVisibleItems
+    // игнорируется и список раскрывается на весь экран. Для УИК нужен
+    // обычный список с прокруткой.
+    m_uikList->setStyleSheet(QStringLiteral("combobox-popup: 0;"));
+    m_uikList->setMaxVisibleItems(10);
+    m_uikList->addItem(placeholder(), 0);
+    for (int number = kUikListFirst; number <= kUikListLast; ++number)
+        m_uikList->addItem(QString::number(number), number);
+    m_uikList->setToolTip(tr("Номера 289–333"));
+
+    m_uikManual = new QLineEdit(uikBox);
+    m_uikManual->setObjectName(QStringLiteral("uikManual"));
+    m_uikManual->setMaxLength(3);
+    m_uikManual->setPlaceholderText(QStringLiteral("100–999"));
+    m_uikManual->setToolTip(tr("Трёхзначный номер: 100–999"));
+    m_uikManual->setValidator(
+        new QRegularExpressionValidator(uikPattern(), m_uikManual));
+    m_uikManual->setHidden(true);
+
+    auto *uikModeBox = new QWidget(uikBox);
+    auto *uikModeLayout = new QHBoxLayout(uikModeBox);
+    uikModeLayout->setContentsMargins(0, 0, 0, 0);
+    uikModeLayout->setSpacing(10);
+
+    m_uikFromList = new QRadioButton(tr("Из списка"), uikModeBox);
+    m_uikFromList->setObjectName(QStringLiteral("uikFromList"));
+    m_uikFromList->setChecked(true);
+    m_uikFromList->setToolTip(tr("Номера 289–333"));
+
+    m_uikManualMode = new QRadioButton(tr("Вручную"), uikModeBox);
+    m_uikManualMode->setObjectName(QStringLiteral("uikManualMode"));
+    m_uikManualMode->setToolTip(tr("Введите трёхзначный номер"));
+
+    uikModeLayout->addWidget(m_uikFromList);
+    uikModeLayout->addWidget(m_uikManualMode);
+    uikModeLayout->addStretch(1);
+
+    uikLayout->addWidget(uikLabel);
+    uikLayout->addWidget(m_uikList);
+    uikLayout->addWidget(m_uikManual);
+    uikLayout->addWidget(uikModeBox);
 
     auto *subscriptionBox = new QWidget(row);
     auto *subscriptionLayout = new QHBoxLayout(subscriptionBox);
@@ -421,6 +486,7 @@ QWidget *PersonDialog::createDetailsRow()
     grid->addWidget(m_category, 1, 0);
     grid->addWidget(visitBox, 1, 1);
     grid->addWidget(subscriptionBox, 1, 2);
+    grid->addWidget(uikBox, 2, 0);
 
     grid->setColumnStretch(0, 2);
     grid->setColumnStretch(1, 1);
@@ -545,8 +611,11 @@ void PersonDialog::setFieldsReadOnly(bool readOnly)
     m_birthDate->setReadOnly(readOnly);
     m_birthDate->setCalendarPopup(!readOnly);
 
+    m_visitDate->setReadOnly(readOnly);
+    m_visitDate->setCalendarPopup(!readOnly);
+
     const QList<QSpinBox *> spinBoxes = {
-        m_microdistrict, m_visitYear, m_subscriptionYear,
+        m_microdistrict, m_subscriptionYear,
     };
     for (QSpinBox *box : spinBoxes) {
         box->setReadOnly(readOnly);
@@ -555,14 +624,17 @@ void PersonDialog::setFieldsReadOnly(bool readOnly)
     }
 
     m_category->setEnabled(!readOnly);
-    m_visitMonth->setEnabled(!readOnly);
+    m_uikList->setEnabled(!readOnly);
+    m_uikManual->setReadOnly(readOnly);
     m_subscription->setEnabled(!readOnly);
 
     m_homePhone->setEnabled(!readOnly);
     m_mobilePhone->setEnabled(!readOnly);
     m_microdistrictNumeric->setEnabled(!readOnly);
     m_microdistrictComposite->setEnabled(!readOnly);
-    m_visitCalendarButton->setEnabled(!readOnly);
+    m_uikFromList->setEnabled(!readOnly);
+    m_uikManualMode->setEnabled(!readOnly);
+    m_visitClearButton->setEnabled(!readOnly);
 }
 
 bool PersonDialog::validate(bool markFields, bool focusFirstInvalid)
@@ -656,24 +728,25 @@ bool PersonDialog::validate(bool markFields, bool focusFirstInvalid)
     if (m_category->currentData().toInt() <= 0 && defaultCategoryId() <= 0)
         report(m_category, tr("Выберите льготную категорию."));
 
-    const int visitMonth = m_visitMonth->currentData().toInt();
-    const int visitYear = m_visitYear->value();
-    if ((visitMonth == 0) != (visitYear == 0)) {
-        errors << tr("Посещение: укажите и месяц, и год или оставьте оба поля "
-                     "пустыми.");
-        if (markFields) {
-            markInvalid(m_visitMonth, true);
-            markInvalid(m_visitYear, true);
-            if (!firstInvalid)
-                firstInvalid = m_visitMonth;
+    const QDate visitDate = m_visitDate->value();
+    if (visitDate.isValid()) {
+        const QDate maxVisit(QDate::currentDate().year() + 1, 12, 31);
+        if (visitDate < QDate(1990, 1, 1) || visitDate > maxVisit) {
+            report(m_visitDate,
+                   tr("Дата посещения: от 01.01.1990 до %1.")
+                       .arg(maxVisit.toString(QStringLiteral("dd.MM.yyyy"))));
         }
-    } else if (visitMonth != 0) {
-        if (visitMonth < 1 || visitMonth > 12)
-            report(m_visitMonth, tr("Месяц посещения: от 1 до 12."));
-        if (visitYear < 1990 || visitYear > QDate::currentDate().year() + 1)
-            report(m_visitYear,
-                   tr("Год посещения: от 1990 до %1.")
-                       .arg(QDate::currentDate().year() + 1));
+    }
+
+    if (m_uikManualMode->isChecked() && !m_uikManual->text().trimmed().isEmpty()) {
+        const QString uikText = m_uikManual->text().trimmed();
+        bool ok = false;
+        const int uik = uikText.toInt(&ok);
+        if (!ok || !uikPattern().match(uikText).hasMatch()
+            || uik < kUikManualMin || uik > kUikManualMax) {
+            report(m_uikManual,
+                   tr("УИК: трёхзначное число от 100 до 999."));
+        }
     }
 
     const int subscriptionId = m_subscription->currentData().toInt();
@@ -711,8 +784,8 @@ void PersonDialog::clearValidation()
     const QList<QWidget *> widgets = {
         m_lastName, m_firstName, m_middleName, m_birthDate,
         m_phone, m_microdistrict, m_microdistrictText, m_street, m_house,
-        m_building, m_apartment, m_category, m_visitMonth,
-        m_visitYear, m_subscription, m_subscriptionYear,
+        m_building, m_apartment, m_category, m_uikList, m_uikManual,
+        m_visitDate, m_subscription, m_subscriptionYear,
     };
     for (QWidget *widget : widgets)
         markInvalid(widget, false);
@@ -768,8 +841,8 @@ PersonRecord PersonDialog::recordFromFields() const
     if (record.categoryId <= 0)
         record.categoryId = defaultCategoryId();
 
-    record.visitMonth = m_visitMonth->currentData().toInt();
-    record.visitYear = record.visitMonth > 0 ? m_visitYear->value() : 0;
+    record.visitDate = m_visitDate->value();
+    record.uik = uikValue();
 
     record.subscriptionId = m_subscription->currentData().toInt();
     record.subscriptionYear =
@@ -825,11 +898,8 @@ void PersonDialog::setRecord(const PersonRecord &record)
         categoryIndex = 0;   // «выберите категорию»
     m_category->setCurrentIndex(categoryIndex);
 
-    int monthIndex = m_visitMonth->findData(record.visitMonth);
-    if (monthIndex < 0)
-        monthIndex = 0;
-    m_visitMonth->setCurrentIndex(monthIndex);
-    m_visitYear->setValue(record.visitMonth > 0 ? record.visitYear : 0);
+    m_visitDate->setValue(record.visitDate);
+    setUikValue(record.uik);
 
     int subscriptionIndex = m_subscription->findData(record.subscriptionId);
     if (subscriptionIndex < 0)
@@ -858,46 +928,65 @@ void PersonDialog::onSubscriptionChanged()
         m_subscriptionYear->setValue(QDate::currentDate().year());
 }
 
-void PersonDialog::onPickVisitDate()
+void PersonDialog::onClearVisitDate()
 {
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Месяц и год посещения"));
-    dialog.resize(360, 320);
+    m_visitDate->clearDate();
+    onFieldEdited();
+}
 
-    auto *layout = new QVBoxLayout(&dialog);
-
-    auto *calendar = new QCalendarWidget(&dialog);
-    calendar->setGridVisible(true);
-    calendar->setVerticalHeaderFormat(QCalendarWidget::NoVerticalHeader);
-    calendar->setDateRange(QDate(1990, 1, 1),
-                           QDate(QDate::currentDate().year() + 1, 12, 31));
-
-    const int month = m_visitMonth->currentData().toInt();
-    const int year = m_visitYear->value();
-    if (month > 0 && year > 0)
-        calendar->setSelectedDate(QDate(year, month, 1));
-    else
-        calendar->setSelectedDate(QDate::currentDate());
-
-    layout->addWidget(calendar);
-
-    auto *buttons =
-        new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
-                             &dialog);
-    buttons->button(QDialogButtonBox::Ok)->setText(tr("Выбрать"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Отмена"));
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
-
-    if (dialog.exec() != QDialog::Accepted)
+void PersonDialog::onUikModeChanged()
+{
+    if (!m_uikList || !m_uikManual)
         return;
 
-    const QDate selected = calendar->selectedDate();
-    const int monthIndex = m_visitMonth->findData(selected.month());
-    if (monthIndex >= 0)
-        m_visitMonth->setCurrentIndex(monthIndex);
-    m_visitYear->setValue(selected.year());
+    const bool manual = m_uikManualMode->isChecked();
+    m_uikList->setHidden(manual);
+    m_uikManual->setHidden(!manual);
+
+    if (m_updating)
+        return;
+
+    // При переключении переносим номер, если он подходит новому режиму:
+    // из списка 289…333 — в ручной ввод, обратно — только если есть в списке.
+    if (manual) {
+        const int listValue = m_uikList->currentData().toInt();
+        if (m_uikManual->text().trimmed().isEmpty() && listValue > 0)
+            m_uikManual->setText(QString::number(listValue));
+    } else {
+        const int manualValue = m_uikManual->text().trimmed().toInt();
+        const int index = m_uikList->findData(manualValue);
+        if (index >= 0)
+            m_uikList->setCurrentIndex(index);
+    }
+
+    onFieldEdited();
+}
+
+int PersonDialog::uikValue() const
+{
+    if (m_uikManualMode->isChecked())
+        return m_uikManual->text().trimmed().toInt();
+    return m_uikList->currentData().toInt();
+}
+
+void PersonDialog::setUikValue(int value)
+{
+    const int index = m_uikList->findData(value);
+    const bool fromList = value <= 0 || index >= 0;
+
+    m_uikFromList->setChecked(fromList);
+    m_uikManualMode->setChecked(!fromList);
+
+    if (fromList) {
+        m_uikList->setCurrentIndex(index >= 0 ? index : 0);
+        m_uikManual->clear();
+    } else {
+        m_uikList->setCurrentIndex(0);
+        m_uikManual->setText(QString::number(value));
+    }
+
+    // Показываем поле выбранного режима (перенос значения подавлен m_updating).
+    onUikModeChanged();
 }
 
 void PersonDialog::onPhoneTypeChanged()

@@ -91,8 +91,10 @@ def check_preview():
                 "предпросмотр карточек")
         require(body, "QPrintPreviewDialog::paintRequested",
                 "отрисовка страниц карточек")
-        require(body, "CardRenderer::renderMany(*p, records, formedDate, organization,",
+        require(body, "CardRenderer::renderMany(*p, records, formedDate,",
                 "рендерер всех карточек в одной сессии QPainter")
+        require(body, "organization, &error",
+                "передача наименования учреждения и ошибки")
         assert "p->newPage()" not in body, \
             "newPage() должен вызываться внутри рендерера при активном QPainter"
         require(body, "preview.exec();", "запуск предпросмотра")

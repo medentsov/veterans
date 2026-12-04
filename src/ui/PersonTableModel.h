@@ -5,7 +5,7 @@
 #include <QAbstractTableModel>
 #include <QSet>
 
-/// Модель таблицы главного окна: 7 колонок по ТЗ.
+/// Модель таблицы главного окна: 8 колонок.
 ///
 /// Состояние галочек хранится по id записи, а не по номеру строки, поэтому
 /// при сортировке и фильтрации отметки не «съезжают» на другие записи.
@@ -20,7 +20,8 @@ public:
         Microdistrict,
         BirthYear,
         Category,
-        VisitYear,
+        Uik,
+        VisitDate,
         Subscription,
         ColumnCount
     };

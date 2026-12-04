@@ -117,54 +117,87 @@ def main():
     person_sql = """
         INSERT INTO person (last_name, first_name, middle_name, birth_date,
                             microdistrict, street, house, building, apartment,
-                            category_id, visit_month, visit_year,
+                            category_id, visit_date, uik,
                             subscription_id, subscription_year,
                             created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
-    valid = ("Иванов", "Иван", "Иванович", "1948-03-12", 7, "ул. Ленина",
-             "15", "2", "41", 1, 3, 2026, 1, 2026,
-             "2026-11-19 12:00:00", "2026-11-19 12:00:00")
+    person_order = (
+        "last_name", "first_name", "middle_name", "birth_date",
+        "microdistrict", "street", "house", "building", "apartment",
+        "category_id", "visit_date", "uik",
+        "subscription_id", "subscription_year",
+        "created_at", "updated_at",
+    )
+
+    def person_values(**overrides):
+        values = {
+            "last_name": "Иванов", "first_name": "Иван",
+            "middle_name": "Иванович", "birth_date": "1948-03-12",
+            "microdistrict": 7, "street": "ул. Ленина", "house": "15",
+            "building": "2", "apartment": "41", "category_id": 1,
+            "visit_date": "2026-03-17", "uik": 289,
+            "subscription_id": 1, "subscription_year": 2026,
+            "created_at": "2026-11-19 12:00:00",
+            "updated_at": "2026-11-19 12:00:00",
+        }
+        values.update(overrides)
+        return tuple(values[name] for name in person_order)
 
     def insert_valid():
-        con.execute(person_sql, valid)
+        con.execute(person_sql, person_values())
         con.commit()
 
     check("корректная запись вставляется", insert_valid)
 
     check("микрорайон 0 отклоняется",
-          lambda: expect_error(con, person_sql, valid[:4] + ("0",) + valid[5:]))
+          lambda: expect_error(con, person_sql, person_values(microdistrict="0")))
     check("микрорайон 1000 отклоняется",
-          lambda: expect_error(con, person_sql, valid[:4] + ("1000",) + valid[5:]))
+          lambda: expect_error(con, person_sql, person_values(microdistrict="1000")))
     check("составной микрорайон принимается",
-          lambda: (con.execute(person_sql, valid[:4] + ("Северный",) + valid[5:])
+          lambda: (con.execute(person_sql,
+                               person_values(microdistrict="Северный"))
                    or con.commit() or True))
     check("микрорайон из 20 символов принимается",
-          lambda: (con.execute(person_sql, valid[:4] + ("Северо-Западный 1234",)
-                               + valid[5:])
+          lambda: (con.execute(person_sql, person_values(
+                       microdistrict="Северо-Западный 1234"))
                    or con.commit() or True))
     check("микрорайон из 21 символа отклоняется",
           lambda: expect_error(con, person_sql,
-                               valid[:4] + ("Северо-Западный 12345",) + valid[5:]))
+                               person_values(microdistrict="Северо-Западный 12345")))
     check("пустой микрорайон отклоняется",
-          lambda: expect_error(con, person_sql, valid[:4] + ("",) + valid[5:]))
+          lambda: expect_error(con, person_sql, person_values(microdistrict="")))
     check("дата рождения не в ISO отклоняется",
-          lambda: expect_error(con, person_sql, valid[:3] + ("12.03.1948",) + valid[4:]))
-    check("месяц посещения 13 отклоняется",
           lambda: expect_error(con, person_sql,
-                               valid[:10] + (13,) + valid[11:]))
-    check("месяц без года отклоняется",
+                               person_values(birth_date="12.03.1948")))
+    check("дата посещения с днём принимается (31-е число)",
+          lambda: (con.execute(person_sql,
+                               person_values(visit_date="2026-01-31"))
+                   or con.commit() or True))
+    check("дата посещения не в ISO отклоняется",
           lambda: expect_error(con, person_sql,
-                               valid[:10] + (3, None) + valid[12:]))
-    check("год посещения 1800 отклоняется",
+                               person_values(visit_date="17.03.2026")))
+    check("несуществующая дата посещения отклоняется",
           lambda: expect_error(con, person_sql,
-                               valid[:11] + (1800,) + valid[12:]))
+                               person_values(visit_date="2026-02-30")))
+    check("дата посещения до 1990 отклоняется",
+          lambda: expect_error(con, person_sql,
+                               person_values(visit_date="1989-12-31")))
+    check("УИК 99 отклоняется",
+          lambda: expect_error(con, person_sql, person_values(uik=99)))
+    check("УИК 1000 отклоняется",
+          lambda: expect_error(con, person_sql, person_values(uik=1000)))
+    check("УИК 100–999 принимается",
+          lambda: (con.execute(person_sql, person_values(uik=333))
+                   or con.commit() or True))
     check("подписка без года отклоняется",
-          lambda: expect_error(con, person_sql, valid[:13] + (None,) + valid[14:]))
+          lambda: expect_error(con, person_sql,
+                               person_values(subscription_year=None)))
     check("год подписки без газеты отклоняется",
-          lambda: expect_error(con, person_sql, valid[:12] + (None, 2026) + valid[14:]))
+          lambda: expect_error(con, person_sql,
+                               person_values(subscription_id=None)))
     check("несуществующая категория отклоняется",
-          lambda: expect_error(con, person_sql, valid[:9] + (99,) + valid[10:]))
+          lambda: expect_error(con, person_sql, person_values(category_id=99)))
     check("удаление используемой категории отклоняется",
           lambda: expect_error(con, "DELETE FROM category WHERE id = 1"))
 

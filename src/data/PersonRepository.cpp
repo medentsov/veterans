@@ -25,7 +25,7 @@ QString personSelect()
     return QStringLiteral(
         "SELECT p.id, p.last_name, p.first_name, p.middle_name, p.birth_date,"
         "       p.microdistrict, p.street, p.house, p.building, p.apartment,"
-        "       p.category_id, p.visit_month, p.visit_year,"
+        "       p.category_id, p.visit_date, p.uik,"
         "       p.subscription_id, p.subscription_year,"
         "       p.created_at, p.updated_at,"
         "       c.name AS category_name, s.name AS subscription_name,"
@@ -49,8 +49,8 @@ PersonRecord readRow(const QSqlQuery &query)
     r.building       = query.value(8).toString();
     r.apartment      = query.value(9).toString();
     r.categoryId     = query.value(10).toInt();
-    r.visitMonth     = query.value(11).toInt();
-    r.visitYear      = query.value(12).toInt();
+    r.visitDate      = QDate::fromString(query.value(11).toString(), Qt::ISODate);
+    r.uik            = query.value(12).toInt();
     r.subscriptionId = query.value(13).toInt();
     r.subscriptionYear = query.value(14).toInt();
     r.createdAt      = query.value(15).toString();
@@ -92,8 +92,10 @@ void bindPerson(QSqlQuery &query, const PersonRecord &record)
     query.addBindValue(textOrEmpty(record.building));
     query.addBindValue(textOrEmpty(record.apartment));
     query.addBindValue(optionalId(record.categoryId));
-    query.addBindValue(optionalId(record.visitMonth));
-    query.addBindValue(optionalId(record.visitYear));
+    query.addBindValue(record.visitDate.isValid()
+                           ? QVariant(record.visitDate.toString(Qt::ISODate))
+                           : QVariant());
+    query.addBindValue(optionalId(record.uik));
     query.addBindValue(optionalId(record.subscriptionId));
     query.addBindValue(optionalId(record.subscriptionYear));
     query.addBindValue(record.phoneType);
@@ -180,7 +182,7 @@ bool PersonRepository::insert(PersonRecord *record, QString *error)
     query.prepare(QStringLiteral(
         "INSERT INTO person (last_name, first_name, middle_name, birth_date,"
         "                    microdistrict, street, house, building, apartment,"
-        "                    category_id, visit_month, visit_year,"
+        "                    category_id, visit_date, uik,"
         "                    subscription_id, subscription_year,"
         "                    phone_type, phone,"
         "                    created_at, updated_at)"
@@ -215,7 +217,7 @@ bool PersonRepository::update(const PersonRecord &record, QString *error)
         "UPDATE person SET"
         "  last_name = ?, first_name = ?, middle_name = ?, birth_date = ?,"
         "  microdistrict = ?, street = ?, house = ?, building = ?, apartment = ?,"
-        "  category_id = ?, visit_month = ?, visit_year = ?,"
+        "  category_id = ?, visit_date = ?, uik = ?,"
         "  subscription_id = ?, subscription_year = ?,"
         "  phone_type = ?, phone = ?,"
         "  updated_at = ?"

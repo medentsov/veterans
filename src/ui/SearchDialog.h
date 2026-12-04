@@ -8,7 +8,7 @@ class QComboBox;
 class QLineEdit;
 class QSpinBox;
 
-/// Модальный расширенный поиск по шести критериям.
+/// Модальный расширенный поиск по восьми критериям.
 ///
 /// Пустое поле или «любой» не ограничивает выборку. «Сбросить» очищает все
 /// критерии и сразу применяет пустой фильтр, «Найти» — применяет введённые.
@@ -32,6 +32,7 @@ private:
     QLineEdit *m_microdistrict = nullptr;
     QSpinBox *m_birthYear = nullptr;
     QComboBox *m_category = nullptr;
+    QSpinBox *m_uik = nullptr;
     QSpinBox *m_visitYear = nullptr;
     QComboBox *m_subscription = nullptr;
     QSpinBox *m_subscriptionYear = nullptr;

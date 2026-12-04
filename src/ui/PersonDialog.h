@@ -13,6 +13,7 @@ class QRadioButton;
 class QSpinBox;
 class QToolButton;
 class QWidget;
+class VisitDateEdit;
 
 /// Карточка записи: создание, просмотр и редактирование.
 ///
@@ -49,8 +50,9 @@ private slots:
     void onPhoneTypeChanged();
     void formatPhone();
     void onMicrodistrictModeChanged();
+    void onUikModeChanged();
+    void onClearVisitDate();
     void onSubscriptionChanged();
-    void onPickVisitDate();
     void onSave();
     void onCancel();
     void onSwitchToEdit();
@@ -75,6 +77,8 @@ private:
     int defaultCategoryId() const;
     QString microdistrictValue() const;
     void setMicrodistrictValue(const QString &value);
+    int uikValue() const;
+    void setUikValue(int value);
 
     Mode m_mode;
     int m_recordId = 0;
@@ -103,9 +107,12 @@ private:
     QLineEdit *m_apartment = nullptr;
 
     QComboBox *m_category = nullptr;
-    QComboBox *m_visitMonth = nullptr;
-    QSpinBox *m_visitYear = nullptr;
-    QToolButton *m_visitCalendarButton = nullptr;
+    QComboBox *m_uikList = nullptr;
+    QLineEdit *m_uikManual = nullptr;
+    QRadioButton *m_uikFromList = nullptr;
+    QRadioButton *m_uikManualMode = nullptr;
+    VisitDateEdit *m_visitDate = nullptr;
+    QToolButton *m_visitClearButton = nullptr;
     QComboBox *m_subscription = nullptr;
     QSpinBox *m_subscriptionYear = nullptr;
 
