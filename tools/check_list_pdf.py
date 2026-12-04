@@ -91,17 +91,17 @@ def check_sources():
                       src, re.S)
         assert m, "нет массива kColumnWidthsMm"
         widths = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", m.group(1))]
-        assert len(widths) == 7, f"колонок: {len(widths)}"
+        assert len(widths) == 8, f"колонок: {len(widths)}"
         assert abs(sum(widths) - 267.0) < 0.01, \
             f"сумма ширин {sum(widths)} мм вместо 267"
-        require(src, "constexpr int kColumnCount = 7;", "7 колонок")
+        require(src, "constexpr int kColumnCount = 8;", "8 колонок")
 
-    check("7 колонок, сумма ширин 267 мм", columns)
+    check("8 колонок, сумма ширин 267 мм", columns)
 
     def headers():
         for label in ("СПИСОК ВЕТЕРАНОВ", "№", "ФИО", "Мкр.",
-                      "Год рожд.", "Льготная категория", "Год посещ.",
-                      "Подписка"):
+                      "Год рожд.", "Льготная категория", "УИК",
+                      "Дата посещ.", "Подписка"):
             assert label in src, f"нет заголовка «{label}»"
 
     check("заголовок и шапка таблицы по макету", headers)

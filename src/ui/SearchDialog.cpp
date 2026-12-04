@@ -22,7 +22,7 @@ SearchDialog::SearchDialog(QWidget *parent)
     setWindowTitle(tr("Расширенный поиск"));
     setWindowIcon(QIcon(QStringLiteral(":/icons/veterans-256.png")));
     setMinimumWidth(480);
-    resize(500, 390);
+    resize(500, 430);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(14, 14, 14, 14);
@@ -65,6 +65,13 @@ SearchDialog::SearchDialog(QWidget *parent)
     m_category->addItem(tr("все категории"), 0);
     form->addRow(tr("Льготная категория"), m_category);
 
+    m_uik = new QSpinBox(this);
+    m_uik->setRange(0, 999);
+    m_uik->setSpecialValueText(tr("любой"));
+    m_uik->setAlignment(Qt::AlignCenter);
+    m_uik->setToolTip(tr("Номер УИК: 100–999"));
+    form->addRow(tr("УИК"), m_uik);
+
     m_visitYear = new QSpinBox(this);
     m_visitYear->setRange(0, QDate::currentDate().year() + 1);
     m_visitYear->setSpecialValueText(tr("любой"));
@@ -100,6 +107,7 @@ SearchDialog::SearchDialog(QWidget *parent)
         m_microdistrict->clear();
         m_birthYear->setValue(0);
         m_category->setCurrentIndex(0);
+        m_uik->setValue(0);
         m_visitYear->setValue(0);
         m_subscription->setCurrentIndex(0);
         m_subscriptionYear->setValue(0);
@@ -118,6 +126,7 @@ PersonFilter SearchDialog::filter() const
     result.microdistrict = m_microdistrict->text().trimmed();
     result.birthYear = m_birthYear->value();
     result.categoryId = m_category->currentData().toInt();
+    result.uik = m_uik->value();
     result.visitYear = m_visitYear->value();
     result.subscriptionId = m_subscription->currentData().toInt();
     result.subscriptionYear = m_subscriptionYear->value();
@@ -129,6 +138,7 @@ void SearchDialog::setFilter(const PersonFilter &filter)
     m_lastName->setText(filter.lastName);
     m_microdistrict->setText(filter.microdistrict);
     m_birthYear->setValue(filter.birthYear);
+    m_uik->setValue(filter.uik);
     m_visitYear->setValue(filter.visitYear);
 
     int categoryIndex = m_category->findData(filter.categoryId);

@@ -15,6 +15,7 @@ struct PersonFilter
     QString microdistrict;   ///< пусто — любой; цифры — точное число, текст — часть
     int birthYear = 0;
     int categoryId = 0;
+    int uik = 0;
     int visitYear = 0;
     int subscriptionId = 0;
     int subscriptionYear = 0;
@@ -22,8 +23,8 @@ struct PersonFilter
     bool isEmpty() const
     {
         return lastName.isEmpty() && microdistrict.isEmpty() && birthYear == 0
-            && categoryId == 0 && visitYear == 0 && subscriptionId == 0
-            && subscriptionYear == 0;
+            && categoryId == 0 && uik == 0 && visitYear == 0
+            && subscriptionId == 0 && subscriptionYear == 0;
     }
 
     bool operator==(const PersonFilter &other) const
@@ -32,6 +33,7 @@ struct PersonFilter
             && microdistrict == other.microdistrict
             && birthYear == other.birthYear
             && categoryId == other.categoryId
+            && uik == other.uik
             && visitYear == other.visitYear
             && subscriptionId == other.subscriptionId
             && subscriptionYear == other.subscriptionYear;
@@ -45,10 +47,11 @@ struct PersonFilter
 
 /// Прокси таблицы: сортировка, быстрый поиск и расширенный фильтр.
 ///
-/// Числовые колонки (микрорайон, годы) сравниваются как числа, текстовые —
-/// через QCollator с русской локалью, чтобы «Ё» и регистр не ломали порядок.
-/// Быстрый поиск ищет по ФИО, адресу, телефону, категории, посещению и
-/// подписке; несколько слов через пробел ищутся как «И».
+/// Числовые колонки (микрорайон, УИК, годы) сравниваются как числа, даты — по
+/// календарю, текстовые — через QCollator с русской локалью, чтобы «Ё» и
+/// регистр не ломали порядок. Быстрый поиск ищет по ФИО, адресу, телефону,
+/// категории, УИК, посещению и подписке; несколько слов через пробел ищутся
+/// как «И».
 class PersonProxyModel : public QSortFilterProxyModel
 {
     Q_OBJECT

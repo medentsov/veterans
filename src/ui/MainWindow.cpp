@@ -417,7 +417,8 @@ void MainWindow::setupTable()
     m_view->setColumnWidth(PersonTableModel::Microdistrict, 150);
     m_view->setColumnWidth(PersonTableModel::BirthYear, 120);
     m_view->setColumnWidth(PersonTableModel::Category, 210);
-    m_view->setColumnWidth(PersonTableModel::VisitYear, 130);
+    m_view->setColumnWidth(PersonTableModel::Uik, 80);
+    m_view->setColumnWidth(PersonTableModel::VisitDate, 130);
     m_view->setColumnWidth(PersonTableModel::Subscription, 190);
 
     connect(m_header, &QHeaderView::sectionClicked,

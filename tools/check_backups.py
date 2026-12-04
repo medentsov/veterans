@@ -49,11 +49,11 @@ def make_db(path):
     con.execute("""
         INSERT INTO person (last_name, first_name, middle_name, birth_date,
                             microdistrict, street, house, building, apartment,
-                            category_id, visit_month, visit_year,
+                            category_id, visit_date, uik,
                             subscription_id, subscription_year,
                             created_at, updated_at)
         VALUES ('Иванов', 'Иван', 'Иванович', '1948-03-12', 7, 'ул. Ленина',
-                '15', '2', '41', 1, 3, 2026, 2, 2026,
+                '15', '2', '41', 1, '2026-03-17', 289, 2, 2026,
                 '2026-11-19 12:00:00', '2026-11-19 12:00:00')
     """)
     con.commit()

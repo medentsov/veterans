@@ -19,6 +19,7 @@ const Migration kMigrations[] = {
     { 2, ":/db/002_seed.sql" },
     { 3, ":/db/003_phone.sql" },
     { 4, ":/db/004_microdistrict.sql" },
+    { 5, ":/db/005_visit_date_uik.sql" },
 };
 
 bool fail(QString *error, const QString &text)

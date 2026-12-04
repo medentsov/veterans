@@ -48,7 +48,7 @@ def build():
 SELECT = """
 SELECT p.id, p.last_name, p.first_name, p.middle_name, p.birth_date,
        p.microdistrict, p.street, p.house, p.building, p.apartment,
-       p.category_id, p.visit_month, p.visit_year,
+       p.category_id, p.visit_date, p.uik,
        p.subscription_id, p.subscription_year,
        p.created_at, p.updated_at,
        c.name AS category_name, s.name AS subscription_name,
@@ -61,7 +61,7 @@ LEFT JOIN subscription s ON s.id = p.subscription_id
 INSERT = """
 INSERT INTO person (last_name, first_name, middle_name, birth_date,
                     microdistrict, street, house, building, apartment,
-                    category_id, visit_month, visit_year,
+                    category_id, visit_date, uik,
                     subscription_id, subscription_year,
                     phone_type, phone,
                     created_at, updated_at)
@@ -72,7 +72,7 @@ UPDATE = """
 UPDATE person SET
   last_name = ?, first_name = ?, middle_name = ?, birth_date = ?,
   microdistrict = ?, street = ?, house = ?, building = ?, apartment = ?,
-  category_id = ?, visit_month = ?, visit_year = ?,
+  category_id = ?, visit_date = ?, uik = ?,
   subscription_id = ?, subscription_year = ?,
   phone_type = ?, phone = ?,
   updated_at = ?
@@ -81,10 +81,11 @@ WHERE id = ?
 
 
 def person_values(suffix="", category=1, subscription=2,
-                  phone_type=0, phone="12345"):
+                  phone_type=0, phone="12345",
+                  visit_date="2026-03-17", uik=289):
     return ("Иванов", "Иван", "Иванович", "1948-03-12", 7, "ул. Ленина",
-            "15", "2", "41", category, 3, 2026, subscription, 2026,
-            phone_type, phone,
+            "15", "2", "41", category, visit_date, uik,
+            subscription, 2026, phone_type, phone,
             "2026-11-19 12:00:00", "2026-11-19 12:00:00")
 
 
@@ -215,6 +216,17 @@ def main():
         assert row["microdistrict"] == "Северо-Западный 1234", row["microdistrict"]
 
     check("микрорайон: составной сохраняется и читается", compound_microdistrict)
+
+    def visit_date_uik_roundtrip():
+        cur = con.execute(INSERT, person_values(visit_date="2026-01-31",
+                                                uik=150))
+        con.commit()
+        row = con.execute(SELECT + " WHERE p.id = ?", (cur.lastrowid,)).fetchone()
+        assert row["visit_date"] == "2026-01-31", row["visit_date"]
+        assert row["uik"] == 150, row["uik"]
+
+    check("дата посещения: день 31 и УИК сохраняются и читаются",
+          visit_date_uik_roundtrip)
 
     con.close()
 

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(Veterans
-    VERSION 0.1.4
+    VERSION 0.1.5
     DESCRIPTION "Справочник ветеранов"
     LANGUAGES CXX
 )
@@ -73,6 +73,7 @@ add_library(veterans_app STATIC
     src/ui/SettingsDialog.cpp
     src/ui/PersonDialog.h
     src/ui/PersonDialog.cpp
+    src/ui/VisitDateEdit.h
     src/report/ExportScope.h
     src/report/ExportFileGuard.h
     src/report/ExportFileGuard.cpp

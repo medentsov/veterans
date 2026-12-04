@@ -15,7 +15,7 @@
 
 namespace {
 
-constexpr int kColumnCount = 7;
+constexpr int kColumnCount = 8;
 constexpr qreal kTotalWidthMm = 267.0;
 constexpr qreal kMinRowHeightMm = 7.0;
 constexpr qreal kMinHeaderHeightMm = 8.0;
@@ -26,12 +26,13 @@ constexpr qreal kMarginMm = 15.0;
 /// Ширины колонок из PRINT-LAYOUT.md, раздел 3. Сумма — 267 мм.
 constexpr qreal kColumnWidthsMm[kColumnCount] = {
     12.0,   // №
-    75.0,   // ФИО
-    34.0,   // Микрорайон: число или составной текст
-    22.0,   // Год рождения
-    48.0,   // Льготная категория
-    26.0,   // Год посещения
-    50.0,   // Подписка на газету
+    68.0,   // ФИО
+    32.0,   // Микрорайон: число или составной текст
+    20.0,   // Год рождения
+    44.0,   // Льготная категория
+    16.0,   // УИК
+    28.0,   // Дата посещения
+    47.0,   // Подписка на газету
 };
 
 QString dash()
@@ -63,6 +64,13 @@ QString microdistrictText(const PersonRecord &record)
     return value.isEmpty() ? dash() : value;
 }
 
+QString visitDateText(const PersonRecord &record)
+{
+    return record.visitDate.isValid()
+        ? record.visitDate.toString(QStringLiteral("dd.MM.yyyy"))
+        : dash();
+}
+
 QVector<QString> rowTexts(const PersonRecord &record, int number)
 {
     return {
@@ -71,7 +79,8 @@ QVector<QString> rowTexts(const PersonRecord &record, int number)
         microdistrictText(record),
         birthYearText(record),
         record.categoryName.isEmpty() ? dash() : record.categoryName,
-        record.visitYear > 0 ? QString::number(record.visitYear) : dash(),
+        record.uik > 0 ? QString::number(record.uik) : dash(),
+        visitDateText(record),
         subscriptionText(record),
     };
 }
@@ -82,7 +91,8 @@ Qt::Alignment columnAlignment(int column)
     case 0:   // №
     case 2:   // Микрорайон
     case 3:   // Год рождения
-    case 5:   // Год посещения
+    case 5:   // УИК
+    case 6:   // Дата посещения
         return Qt::AlignHCenter;
     default:
         return Qt::AlignLeft;
@@ -269,7 +279,8 @@ bool ListRenderer::render(QPrinter &printer,
         QStringLiteral("Мкр."),
         QStringLiteral("Год рожд."),
         QStringLiteral("Льготная категория"),
-        QStringLiteral("Год посещ."),
+        QStringLiteral("УИК"),
+        QStringLiteral("Дата посещ."),
         QStringLiteral("Подписка"),
     };
 

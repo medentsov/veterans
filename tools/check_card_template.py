@@ -149,6 +149,7 @@ def check_field_order():
         "АДРЕС ПРОПИСКИ:",
         "Телефон:",
         "ЛЬГОТНАЯ КАТЕГОРИЯ:",
+        "УИК:",
         "ДАТА ПОСЕЩЕНИЯ ГОСПИТАЛЯ:",
         "ПОДПИСКА НА ГАЗЕТУ:",
         "Дата формирования:",
@@ -177,7 +178,8 @@ def check_values():
         require(src, 'QStringLiteral("—")', "подстановка «—»")
         require(src, "record.birthDate.isValid()", "проверка даты рождения")
         require(src, "record.categoryName.isEmpty()", "пустая категория")
-        require(src, "record.visitYear <= 0", "пустой год посещения")
+        require(src, "record.visitDate.isValid()", "проверка даты посещения")
+        require(src, "record.uik > 0", "пустой УИК")
         require(src, "record.subscriptionId == 0", "пустая подписка")
 
     check("пустые значения заменяются на «—»", empty)
@@ -202,18 +204,14 @@ def check_values():
     check("телефон: X-XX-XX / +7XXXXXXXXXX с типом", phone)
 
     def visit():
-        for month in ("январь", "февраль", "март", "апрель", "май",
-                      "июнь", "июль", "август", "сентябрь", "октябрь",
-                      "ноябрь", "декабрь"):
-            require(src, month, f"месяц «{month}»")
-        require(src, "monthNameNominative(record.visitMonth)",
-                "месяц в именительном падеже")
-        require(src, '"%1 %2"', "формат «март 2026»")
-        # Падеж зафиксирован одинаково в макете и в коде (M12-07).
+        require(src, 'record.visitDate.toString(QStringLiteral("dd.MM.yyyy"))',
+                "полная дата посещения")
+        require(src, "uikText(record)", "значение УИК")
+        # Формат зафиксирован одинаково в макете и в коде.
         layout = LAYOUT.read_text(encoding="utf-8")
-        require(layout, "словом в именительном падеже", "макет: именительный падеж")
+        require(layout, "полная дата", "макет: полная дата посещения")
 
-    check("дата посещения: месяц словом и год", visit)
+    check("дата посещения: полная дата, УИК отдельным полем", visit)
 
     def subscription():
         require(src, '"%1, %2"', "формат «Ветеран, 2026»")
@@ -239,6 +237,7 @@ def check_escaping():
                       "addressText(record).toHtmlEscaped()",
                       "phone.toHtmlEscaped()",
                       "visitDateText(record).toHtmlEscaped()",
+                      "uikText(record).toHtmlEscaped()",
                       "subscriptionText(record).toHtmlEscaped()"):
             require(src, value, f"экранирование {value}")
 

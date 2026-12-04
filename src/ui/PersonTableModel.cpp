@@ -90,7 +90,8 @@ QVariant PersonTableModel::data(const QModelIndex &index, int role) const
         switch (index.column()) {
         case Microdistrict:
         case BirthYear:
-        case VisitYear:
+        case Uik:
+        case VisitDate:
             return int(Qt::AlignCenter);
         default:
             return int(Qt::AlignLeft | Qt::AlignVCenter);
@@ -122,9 +123,13 @@ QVariant PersonTableModel::data(const QModelIndex &index, int role) const
         case Category:
             return record.categoryName.isEmpty() ? placeholders()
                                                  : record.categoryName;
-        case VisitYear:
-            return record.visitYear > 0 ? QVariant(record.visitYear)
-                                        : QVariant(placeholders());
+        case Uik:
+            return record.uik > 0 ? QVariant(record.uik)
+                                  : QVariant(placeholders());
+        case VisitDate:
+            return record.visitDate.isValid()
+                ? QVariant(record.visitDate.toString(QStringLiteral("dd.MM.yyyy")))
+                : QVariant(placeholders());
         case Subscription:
             return subscriptionText(record);
         default:
@@ -151,7 +156,8 @@ QVariant PersonTableModel::headerData(int section, Qt::Orientation orientation,
     case Microdistrict: return tr("Микрорайон");
     case BirthYear:     return tr("Год рождения");
     case Category:      return tr("Льготная категория");
-    case VisitYear:     return tr("Год посещения");
+    case Uik:           return tr("УИК");
+    case VisitDate:     return tr("Дата посещения");
     case Subscription:  return tr("Подписка на газету");
     default:            return {};
     }
